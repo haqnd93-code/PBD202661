@@ -4657,10 +4657,10 @@ let purata = completedExamsList.length > 0 ? (sumMarks / completedExamsList.leng
                 <div class="card-title"><i class="fas fa-clipboard-check"></i> PBD (DSKP) · Purata TP ${purataTP}</div>
                 ${pbdSkillsSummary.length>0 ? 
                     pbdSkillsSummary.map(skill=>{
-                        let tpClass = skill.avgTP>=5?'tp-high':skill.avgTP>=3?'tp-mid':'tp-low';
+                        let _sc=getTPScale(); let tpClass = _sc.max===6 ? (skill.avgTP>=5?'tp-high':skill.avgTP>=3?'tp-mid':'tp-low') : ({int:'tp-low',pem:'tp-mid',pen:'tp-high'})[tpBand(parseFloat(skill.avgTP),_sc)];
                         return `<div class="pbd-skill-item">
                             <span class="pbd-skill-name">${escapeHtml(skill.name)}</span>
-                            <span style="font-size:0.7rem;color:#64748b;">${skill.count} SP</span>
+                            <span style="font-size:0.7rem;color:#64748b;">${_sc.assessBy==='kemahiran'?'dinilai':skill.count+' SP'}</span>
                             <span class="tp-badge ${tpClass}">TP ${skill.avgTP}</span>
                         </div>`;
                     }).join('') : 
@@ -4789,7 +4789,7 @@ function renderProfilRadarChart(pbdSkills){
                 maintainAspectRatio:true,
                 scales:{
                     r:{
-                        max:6,
+                        max:getTPScale().max,
                         min:0,
                         ticks:{stepSize:1,font:{size:9}},
                         pointLabels:{font:{size:9}}
@@ -4841,7 +4841,7 @@ function renderProfilRadarChart(pbdSkills){
         function pbdMxUp(){pbdDrag=false;}
         function pbdMxRender(){
             let c=pbdCtx(),{sk,st}=pbdMx,o=document.getElementById("pbdMxOv");
-            let pal=[1,2,3,4,5,6].map(t=>`<button class="tp-btn ${pbdBrush===t?'active-'+t:''}" style="${pbdBrush===t?'transform:scale(1.15);':''}" onclick="pbdMxBrush(${t})">${t}</button>`).join('')+`<button class="tp-btn" style="width:auto;padding:0 10px;${pbdBrush===-1?'background:#e2e8f0;border-color:#64748b;':''}" onclick="pbdMxBrush(-1)">🧽 Padam</button>`;
+            let _sc=getTPScale(),pal=tpRange(_sc).map(t=>`<button class="tp-btn ${pbdBrush===t?tpCls(t,_sc):''}" title="${tpFull(t,_sc)}" style="${pbdBrush===t?'transform:scale(1.15);':''}" onclick="pbdMxBrush(${t})">${t}</button>`).join('')+`<button class="tp-btn" style="width:auto;padding:0 10px;${pbdBrush===-1?'background:#e2e8f0;border-color:#64748b;':''}" onclick="pbdMxBrush(-1)">🧽 Padam</button>`;
             let head=sk.spList.map((sp,j)=>`<th style="text-align:center;min-width:58px;" title="${escapeHtml(sp.desc)}">${sp.code}<br><button class="btn btn-ghost" style="padding:1px 6px;font-size:.65rem;margin-top:2px;" title="Isi lajur ini dengan berus" onclick="pbdMxFill('c',${j})">⬇</button></th>`).join('');
             let rows=st.map((n,i)=>`<tr><td style="position:sticky;left:0;background:#fff;font-weight:600;white-space:nowrap;z-index:1;">${i+1}. ${escapeHtml(n)}</td>${sk.spList.map((sp,j)=>pbdMxCell(c,i,j)).join('')}<td><button class="btn btn-ghost" style="padding:2px 8px;font-size:.7rem;" title="Isi baris ini dengan berus" onclick="pbdMxFill('r',${i})">➡</button></td></tr>`).join('');
             o.innerHTML=`<div style="background:#fff;border-radius:20px;width:min(1100px,100%);max-height:94vh;display:flex;flex-direction:column;overflow:hidden;">
@@ -4857,14 +4857,14 @@ function renderProfilRadarChart(pbdSkills){
         }
         function pbdMxCell(c,i,j){
             let sp=pbdMx.sk.spList[j],tp=getPBD(c.subj,c.kelas,pbdMx.sk.code,sp.code,pbdMx.st[i]).tp;
-            return `<td class="mxc" id="mx_${i}_${j}" data-i="${i}" data-j="${j}" style="text-align:center;cursor:pointer;font-weight:700;background:${tp?TP_BG[tp-1]:'#fff'};color:${tp?TP_FG[tp-1]:'#cbd5e1'};">${tp||'·'}</td>`;
+            return `<td class="mxc" id="mx_${i}_${j}" data-i="${i}" data-j="${j}" style="text-align:center;cursor:pointer;font-weight:700;background:${tp?TP_BG[tpIdx(tp)]:'#fff'};color:${tp?TP_FG[tpIdx(tp)]:'#cbd5e1'};">${tp||'·'}</td>`;
         }
         function pbdMxBrush(b){pbdBrush=b;let h=document.getElementById("pbdMxHint");pbdMxRender();}
         function pbdMxSaveSoon(){clearTimeout(pbdSaveT);pbdSaveT=setTimeout(saveAll,700);}
         function pbdMxSet(i,j,tp){
             let c=pbdCtx(),sp=pbdMx.sk.spList[j],n=pbdMx.st[i];
             window._pbdBulk=true;try{setPBD(c.subj,c.kelas,pbdMx.sk.code,sp.code,n,tp,getPBD(c.subj,c.kelas,pbdMx.sk.code,sp.code,n).remark||"");}finally{window._pbdBulk=false;}
-            let td=document.getElementById("mx_"+i+"_"+j);if(td){td.style.background=tp?TP_BG[tp-1]:'#fff';td.style.color=tp?TP_FG[tp-1]:'#cbd5e1';td.textContent=tp||'·';}
+            let td=document.getElementById("mx_"+i+"_"+j);if(td){td.style.background=tp?TP_BG[tpIdx(tp)]:'#fff';td.style.color=tp?TP_FG[tpIdx(tp)]:'#cbd5e1';td.textContent=tp||'·';}
             pbdMxSaveSoon();
         }
         function pbdMxPaint(td){
@@ -4872,7 +4872,7 @@ function renderProfilRadarChart(pbdSkills){
             pbdMxSet(+td.dataset.i,+td.dataset.j,pbdBrush===-1?0:pbdBrush);
         }
         function pbdMxFill(mode,k){
-            if(!pbdBrush||pbdBrush===-1){alert("Pilih TP (1-6) pada 'Berus' dahulu.");return;}
+            if(!pbdBrush||pbdBrush===-1){alert("Pilih TP (1-"+getTPScale().max+") pada 'Berus' dahulu.");return;}
             let c=pbdCtx(),over=document.getElementById("pbdMxOver").checked,N=pbdMx.st.length,M=pbdMx.sk.spList.length,cells=[];
             if(mode==='c')for(let i=0;i<N;i++)cells.push([i,k]);
             else if(mode==='r')for(let j=0;j<M;j++)cells.push([k,j]);
@@ -4886,6 +4886,42 @@ function renderProfilRadarChart(pbdSkills){
             document.getElementById("pbdMxOv")?.remove();pbdMx=null;
             let sp=document.getElementById("pbdSpSelect")?.value;populatePBDSPS(sp);renderPBDTable();
         }
+        // ===== KP2027: SKALA TP BOLEH UBAH (default 6 TP; BM Tingkatan 1 KP2027 = 4 TP) =====
+        const TP_SCALE_DEFAULT={max:6,labels:null,cmap:[1,2,3,4,5,6],intMax:2,pemMax:4,mastery:4,assessBy:'sp'};
+        function getTPScale(d){d=d||getCurrentDSKP();return (d&&d.scale)?Object.assign({},TP_SCALE_DEFAULT,d.scale):TP_SCALE_DEFAULT;}
+        function tpRange(sc){sc=sc||getTPScale();return Array.from({length:sc.max},(_,i)=>i+1);}
+        function tpBand(v,sc){sc=sc||getTPScale();return v<=sc.intMax?'int':v<=sc.pemMax?'pem':'pen';}
+        function tpBandLabel(b){return b==='int'?'Intervensi':b==='pem'?'Pemulihan':'Pengayaan';}
+        function tpCls(t,sc){sc=sc||getTPScale();return 'active-'+(sc.cmap[t-1]||t);}
+        function tpIdx(t,sc){sc=sc||getTPScale();return (sc.cmap[t-1]||t)-1;}
+        function tpFull(t,sc){sc=sc||getTPScale();return sc.labels?('TP'+t+' '+sc.labels[t-1]):('TP '+t);}
+        function tpLegendText(b,sc){sc=sc||getTPScale();let ts=tpRange(sc).filter(t=>tpBand(t,sc)===b);if(!ts.length)return tpBandLabel(b);let a=ts[0],z=ts[ts.length-1];let r=sc.labels?ts.map(t=>'TP'+t+' '+sc.labels[t-1]).join(', '):(a===z?'TP '+a:'TP '+a+'-'+z);return r+' '+tpBandLabel(b);}
+        function pbdRujukanHTML(sk,sc,pr){
+            if(!sk)return '';
+            let h='<div style="font-weight:800;color:#4f46e5;margin-bottom:6px;">📘 '+escapeHtml(sk.name)+' — rujukan penilaian</div>';
+            if(sc.assessBy==='kemahiran')h+='<div style="margin-bottom:6px;color:#64748b;">TP diberi pada peringkat <b>kemahiran</b>. Standard Pembelajaran di bawah ialah rujukan, bukan unit TP.</div>';
+            if(sk.kompetensi&&sk.kompetensi.length){h+='<div style="margin-bottom:6px;"><b>Kompetensi:</b> '+sk.kompetensi.map(k=>'<span style="display:inline-block;background:#ede9fe;color:#6d28d9;border-radius:10px;padding:1px 8px;margin:0 3px;font-weight:700;" title="'+escapeHtml(k.huraian||'')+'">'+escapeHtml(k.nama)+'</span>').join('')+'</div>';}
+            if(sk.standard_prestasi&&sk.standard_prestasi.length){
+                h+='<div style="margin-bottom:6px;"><b>Standard Prestasi:</b><table style="width:100%;border-collapse:collapse;margin-top:3px;">'+sk.standard_prestasi.slice().sort((a,b)=>a.tp-b.tp).map(r=>{let c=getTPColor(r.tp);return '<tr><td style="width:'+(pr?'58':'90')+'px;padding:2px 6px;border:1px solid #e2e8f0;font-weight:800;background:'+c.bg+';color:'+c.text+';">'+tpFull(r.tp,sc)+'</td><td style="padding:2px 6px;border:1px solid #e2e8f0;">'+escapeHtml(r.tafsiran)+'</td></tr>';}).join('')+'</table></div>';
+            }
+            if(sk.sp_rujukan&&sk.sp_rujukan.length){
+                let g={};sk.sp_rujukan.forEach(x=>{(g[x.kelompok]=g[x.kelompok]||[]).push(x);});
+                let body=Object.keys(g).map(k=>'<div style="margin-top:4px;font-weight:700;color:#334155;">'+escapeHtml(k)+'</div>'+g[k].map(x=>'<div style="padding-left:12px;"><b style="color:#4f46e5;">'+x.code+'</b> '+escapeHtml(x.desc)+'</div>').join('')).join('');
+                h+=pr?('<div><b>Standard Pembelajaran (rujukan):</b>'+body+'</div>'):('<details><summary style="cursor:pointer;font-weight:700;">Standard Pembelajaran (rujukan, '+sk.sp_rujukan.length+' SP)</summary>'+body+'</details>');
+            }
+            return h;
+        }
+        function renderPBDRujukan(){
+            let box=document.getElementById('pbdRujukan');if(!box)return;
+            let d=getCurrentDSKP();if(!d){box.innerHTML='';return;}
+            let sc=getTPScale(d),code=document.getElementById('pbdSkillSelect')?document.getElementById('pbdSkillSelect').value:'';
+            let spSel=document.getElementById('pbdSpSelect');if(spSel&&spSel.parentElement)spSel.parentElement.style.display=sc.assessBy==='kemahiran'?'none':'';
+            let sk=d.skills.find(x=>x.code===code);
+            if(!sk||!(sk.sp_rujukan||sk.standard_prestasi||sk.kompetensi)){box.innerHTML='';box.dataset.key='';return;}
+            if(box.dataset.key===code&&box.innerHTML)return;
+            box.dataset.key=code;
+            box.innerHTML='<div class="card" style="margin-bottom:16px;padding:14px 18px;font-size:0.75rem;">'+pbdRujukanHTML(sk,sc,false)+'</div>';
+        }
         function getCurrentDSKP(){return dskpDatabase[document.getElementById("selectSubject").value]?.[getCurrentTingkatan()];}
         function renderPBD(){
             let prevSkill=document.getElementById("pbdSkillSelect")?.value||"";
@@ -4896,7 +4932,7 @@ function renderProfilRadarChart(pbdSkills){
             let dskp=getCurrentDSKP();
             if(!dskp){c.innerHTML=`<div class="card" style="text-align:center;padding:40px;"><p>⚠️ Tiada DSKP untuk <b>${subj}</b> (${ting}).</p><p style="font-size:0.8rem;color:#64748b;margin-top:8px;">Muat naik fail JSON DSKP di halaman <b>Tetapan</b>.</p></div>`;return;}
             let st=getActiveStudents(); if(!st.length){c.innerHTML='<div class="card" style="text-align:center;padding:40px;">Tiada pelajar.</div>';return;}
-            c.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;"><h2 style="font-size:1.3rem;font-weight:800;background:linear-gradient(135deg,#6366f1,#8b5cf6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">📋 PBD · ${subj} · ${ting}</h2><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-accent" onclick="openPBDMatrix()">⚡ Matriks Kemahiran</button><button class="btn btn-primary" onclick="eksportPBDExcel()">📥 Eksport Excel</button><button class="btn btn-success" onclick="cetakBorangTransitIndividu()" style="background:#0891b2;"><i class="fas fa-print"></i> 📄 Borang Transit Individu</button><button class="btn btn-success" onclick="cetakBorangTransitKelas()"><i class="fas fa-print"></i> 📋 Borang Transit Kelas</button></div></div><div class="card" style="margin-bottom:16px;"><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;"><div><div class="section-title">Kemahiran</div><select id="pbdSkillSelect" style="width:100%;padding:10px;border-radius:10px;border:1.5px solid #e2e8f0;"></select></div><div><div class="section-title">Standard Pembelajaran</div><select id="pbdSpSelect" style="width:100%;padding:10px;border-radius:10px;border:1.5px solid #e2e8f0;"></select></div><div><div class="section-title">Carian</div><input type="text" id="pbdSearchInput" placeholder="Cari nama..." style="width:100%;padding:10px;border-radius:10px;border:1.5px solid #e2e8f0;"></div></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;"><span id="pbdRingkasan" style="font-weight:600;"></span><button class="btn btn-primary" onclick="bukaModalPBDStudent()">+ Tambah Murid</button></div></div><div class="card" style="margin-bottom:16px;padding:14px 18px;"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><b style="font-size:0.8rem;">⚡ TP Pantas:</b><span id="pbdSelInfo" style="font-size:0.75rem;color:#64748b;">Tandakan murid (kotak di kiri nama) atau guna butang bawah</span><span style="flex:1"></span>${[1,2,3,4,5,6].map(t=>`<button type="button" class="tp-btn active-${t}" style="width:34px;height:34px;" title="Beri TP ${t}" onclick="pbdApplyTo(${t})">${t}</button>`).join('')}</div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;"><button class="btn btn-ghost" style="padding:6px 12px;font-size:0.75rem;" onclick="pbdSelectAll(true)">☑ Pilih semua</button><button class="btn btn-ghost" style="padding:6px 12px;font-size:0.75rem;" onclick="pbdSelectAll(false)">☐ Nyahpilih</button><button class="btn btn-ghost" style="padding:6px 12px;font-size:0.75rem;" onclick="pbdSelectBelum()">Pilih yang belum dinilai</button></div><div style="font-size:0.68rem;color:#94a3b8;margin-top:6px;">Tekan nombor TP untuk beri kepada murid yang ditanda. Jika tiada yang ditanda, TP diberi kepada semua murid yang BELUM dinilai (anda akan diminta sahkan).</div></div><div class="card" style="overflow-x:auto;padding:0;"><table style="min-width:1000px;"><thead><tr><th style="white-space:nowrap;"><input type="checkbox" onchange="pbdSelectAll(this.checked)" title="Pilih semua"> #</th><th>Nama</th><th style="text-align:center;">TP</th><th>Progres</th><th>Catatan</th><th>Intervensi</th><th></th></tr></thead><tbody id="pbdTableBody"></tbody></table></div><div class="card"><div class="card-header">📊 Analisis</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:px;"><canvas id="pbdChart" height="150"></canvas><div id="pbdAnalisisContent"></div></div></div>`;
+            c.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;"><h2 style="font-size:1.3rem;font-weight:800;background:linear-gradient(135deg,#6366f1,#8b5cf6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">📋 PBD · ${subj} · ${ting}</h2><div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-accent" onclick="openPBDMatrix()">⚡ Matriks Kemahiran</button><button class="btn btn-primary" onclick="eksportPBDExcel()">📥 Eksport Excel</button><button class="btn btn-success" onclick="cetakBorangTransitIndividu()" style="background:#0891b2;"><i class="fas fa-print"></i> 📄 Borang Transit Individu</button><button class="btn btn-success" onclick="cetakBorangTransitKelas()"><i class="fas fa-print"></i> 📋 Borang Transit Kelas</button></div></div><div class="card" style="margin-bottom:16px;"><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;"><div><div class="section-title">Kemahiran</div><select id="pbdSkillSelect" style="width:100%;padding:10px;border-radius:10px;border:1.5px solid #e2e8f0;"></select></div><div><div class="section-title">Standard Pembelajaran</div><select id="pbdSpSelect" style="width:100%;padding:10px;border-radius:10px;border:1.5px solid #e2e8f0;"></select></div><div><div class="section-title">Carian</div><input type="text" id="pbdSearchInput" placeholder="Cari nama..." style="width:100%;padding:10px;border-radius:10px;border:1.5px solid #e2e8f0;"></div></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;"><span id="pbdRingkasan" style="font-weight:600;"></span><button class="btn btn-primary" onclick="bukaModalPBDStudent()">+ Tambah Murid</button></div></div><div id="pbdRujukan"></div><div class="card" style="margin-bottom:16px;padding:14px 18px;"><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><b style="font-size:0.8rem;">⚡ TP Pantas:</b><span id="pbdSelInfo" style="font-size:0.75rem;color:#64748b;">Tandakan murid (kotak di kiri nama) atau guna butang bawah</span><span style="flex:1"></span>${tpRange(getTPScale(dskp)).map(t=>`<button type="button" class="tp-btn ${tpCls(t,getTPScale(dskp))}" style="width:34px;height:34px;" title="Beri ${tpFull(t,getTPScale(dskp))}" onclick="pbdApplyTo(${t})">${t}</button>`).join('')}</div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;"><button class="btn btn-ghost" style="padding:6px 12px;font-size:0.75rem;" onclick="pbdSelectAll(true)">☑ Pilih semua</button><button class="btn btn-ghost" style="padding:6px 12px;font-size:0.75rem;" onclick="pbdSelectAll(false)">☐ Nyahpilih</button><button class="btn btn-ghost" style="padding:6px 12px;font-size:0.75rem;" onclick="pbdSelectBelum()">Pilih yang belum dinilai</button></div><div style="font-size:0.68rem;color:#94a3b8;margin-top:6px;">Tekan nombor TP untuk beri kepada murid yang ditanda. Jika tiada yang ditanda, TP diberi kepada semua murid yang BELUM dinilai (anda akan diminta sahkan).</div></div><div class="card" style="overflow-x:auto;padding:0;"><table style="min-width:1000px;"><thead><tr><th style="white-space:nowrap;"><input type="checkbox" onchange="pbdSelectAll(this.checked)" title="Pilih semua"> #</th><th>Nama</th><th style="text-align:center;">TP</th><th>Progres</th><th>Catatan</th><th>Intervensi</th><th></th></tr></thead><tbody id="pbdTableBody"></tbody></table></div><div class="card"><div class="card-header">📊 Analisis</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:px;"><canvas id="pbdChart" height="150"></canvas><div id="pbdAnalisisContent"></div></div></div>`;
             document.getElementById("pbdSearchInput").value=prevSearch;
             populatePBDSkills(prevSkill,prevSp);
             document.getElementById("pbdSkillSelect").addEventListener("change",()=>{populatePBDSPS();renderPBDTable();});
@@ -4982,7 +5018,7 @@ function renderProfilRadarChart(pbdSkills){
     let skill=document.getElementById("pbdSkillSelect").value;
     let sp=document.getElementById("pbdSpSelect").value;
     let search=(document.getElementById("pbdSearchInput")?.value||'').toLowerCase();
-    let tbody=document.getElementById("pbdTableBody");
+    let tbody=document.getElementById("pbdTableBody");renderPBDRujukan();
     
     if(!subj||!kelas||!skill||!sp){
         tbody.innerHTML='';
@@ -4996,17 +5032,17 @@ function renderProfilRadarChart(pbdSkills){
     tbody.innerHTML=st.map((s,i)=>{
         let ev=getPBD(subj,kelas,skill,sp,s.name);
         let tp=ev.tp;
-        let pct = tp > 0 ? (tp/6)*100 : 0;
+        let _sc=getTPScale(); let pct = tp > 0 ? (tp/_sc.max)*100 : 0;
         let colors=['#ef4444','#f97316','#eab308','#22c55e','#3b82f6','#8b5cf6'];
         let safeName = encodeURIComponent(s.name);
         
         return `<tr>
             <td style="white-space:nowrap;"><input type="checkbox" class="pbd-chk" ${pbdSel.has(s.name)?'checked':''} onchange="pbdToggle('${safeName}',this.checked)"> ${i+1}</td>
             <td style="font-weight:600;color:#6366f1;cursor:pointer;text-decoration:underline dotted;" onclick="showStudentPBDDetail(decodeURIComponent('${safeName}'))" title="Klik untuk lihat ringkasan PBD">${s.name}</td>
-            <td><div style="display:flex;gap:4px;justify-content:center;">${[1,2,3,4,5,6].map(t=>`<button type="button" class="tp-btn${t===tp && tp>0 ? ' active-'+t : (tp===0 && t===3 ? ' active-3' : '')}" onclick="updateTP(event,'${safeName}',${t})">${t}</button>`).join('')}</div></td>
-            <td><div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:${tp>0 ? colors[tp-1] : '#cbd5e1'};"></div></div><small>${tp>0 ? 'TP '+tp+'/6' : 'Belum dinilai'}</small></td>
+            <td><div style="display:flex;gap:4px;justify-content:center;">${tpRange(_sc).map(t=>`<button type="button" title="${tpFull(t,_sc)}" class="tp-btn${t===tp && tp>0 ? ' '+tpCls(t,_sc) : (_sc.max===6 && tp===0 && t===3 ? ' active-3' : '')}" onclick="updateTP(event,'${safeName}',${t})">${t}</button>`).join('')}</div></td>
+            <td><div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:${tp>0 ? colors[tpIdx(tp,_sc)] : '#cbd5e1'};"></div></div><small>${tp>0 ? (_sc.labels?tpFull(tp,_sc)+' ('+tp+'/'+_sc.max+')':'TP '+tp+'/'+_sc.max) : 'Belum dinilai'}</small></td>
             <td><input value="${ev.remark||''}" id="remark_${encodeURIComponent(s.name)}" style="border:1px solid #e2e8f0;border-radius:8px;padding:6px;width:80px;font-size:0.72rem;" title="Tarikh: ${ev.tarikh||'-'}"><button onclick="saveRemark('${safeName}')" style="padding:4px 8px;border-radius:6px;background:#6366f1;color:#fff;border:none;cursor:pointer;font-size:0.65rem;margin-left:2px;" title="Simpan catatan">💾</button><div style="font-size:0.6rem;color:#94a3b8;margin-top:2px;">📅 ${ev.tarikh||'-'}</div></td>
-            <td><span class="badge${tp<=2 && tp>0?' badge-danger':tp<=4 && tp>0?' badge-warning':tp>=5?' badge-success':''}">${tp<=2 && tp>0?'Intervensi':tp<=4 && tp>0?'Pemulihan':tp>=5?'Pengayaan':tp===0?'Belum dinilai':''}</span></td>
+            <td><span class="badge${tp>0?(tpBand(tp,_sc)==='int'?' badge-danger':tpBand(tp,_sc)==='pem'?' badge-warning':' badge-success'):''}">${tp>0?tpBandLabel(tpBand(tp,_sc)):tp===0?'Belum dinilai':''}</span></td>
             <td><i class="fas fa-trash-alt" style="color:#ef4444;cursor:pointer;" onclick="removePBDStudent('${safeName}')"></i></td>
         </tr>`;
     }).join('');
@@ -5033,7 +5069,7 @@ function renderProfilRadarChart(pbdSkills){
             let dskp=getCurrentDSKP();
             if(!dskp){alert("Tiada DSKP");return;}
             
-            let allTP=[],weakSP=[],allDetails=[],detailBySkill={};
+            let allTP=[],weakSP=[],allDetails=[],detailBySkill={};let _sc=getTPScale(dskp);
             
             dskp.skills.forEach(sk=>{
                 detailBySkill[sk.name] = [];
@@ -5042,19 +5078,19 @@ function renderProfilRadarChart(pbdSkills){
                     let item = {code:sp.code, desc:sp.desc, tp:ev.tp||0, skill:sk.name, tarikh:ev.tarikh||'-'};
                     allDetails.push(item);
                     detailBySkill[sk.name].push(item);
-                    if(ev.tp>0 && ev.tp<=2) weakSP.push(item);
+                    if(ev.tp>0 && tpBand(ev.tp,_sc)==='int') weakSP.push(item);
                     if(ev.tp>0) allTP.push(ev.tp);
                 });
             });
             
             let purata = allTP.length ? (allTP.reduce((a,b)=>a+b,0)/allTP.length).toFixed(1) : '0.0';
-            let penguasaan = allTP.filter(t=>t>=4).length;
+            let penguasaan = allTP.filter(t=>t>=_sc.mastery).length;
             
             let html = `<h3 class="card-header">📊 ${name}</h3>
             <div style="background:linear-gradient(135deg,#ede9fe,#dbeafe);border-radius:12px;padding:14px;margin-bottom:12px;text-align:center;">
               <div style="font-size:0.7rem;color:#64748b;">Purata TP Keseluruhan</div>
               <div style="font-size:2.2rem;font-weight:800;color:#6366f1;">TP ${purata}</div>
-              <div style="font-size:0.7rem;color:#64748b;">${allTP.length} SP dinilai | ${penguasaan} dikuasai (TP4+)</div>
+              <div style="font-size:0.7rem;color:#64748b;">${allTP.length} ${_sc.assessBy==='kemahiran'?'kemahiran':'SP'} dinilai | ${penguasaan} dikuasai (TP${_sc.mastery}+)</div>
             </div>`;
             
             // SP Lemah
@@ -5084,8 +5120,8 @@ function renderProfilRadarChart(pbdSkills){
                   </div>`;
                 
                 items.forEach(item => {
-                    let bg = item.tp<=0 ? '#fff' : item.tp<=2 ? '#fef2f2' : item.tp<=4 ? '#fffbeb' : '#ecfdf5';
-                    let color = item.tp<=0 ? '#94a3b8' : item.tp<=2 ? '#dc2626' : item.tp<=4 ? '#d97706' : '#059669';
+                    let bg = item.tp<=0 ? '#fff' : tpBand(item.tp,_sc)==='int' ? '#fef2f2' : tpBand(item.tp,_sc)==='pem' ? '#fffbeb' : '#ecfdf5';
+                    let color = item.tp<=0 ? '#94a3b8' : tpBand(item.tp,_sc)==='int' ? '#dc2626' : tpBand(item.tp,_sc)==='pem' ? '#d97706' : '#059669';
                     let tpDisplay = item.tp<=0 ? '-' : item.tp;
                     html+=`<div style="display:flex;justify-content:space-between;align-items:center;padding:2px 6px;background:${bg};border-radius:3px;margin:1px 0;font-size:0.66rem;">
                       <span>${item.code}</span>
@@ -5104,7 +5140,7 @@ function renderProfilRadarChart(pbdSkills){
             document.getElementById("modalPBDDetailContent").innerHTML = html;
             document.getElementById("modalPBDDetail").style.display = "flex";
         }
-        function updatePBDAnalysis(tpArray){let c=[0,0,0,0,0,0];tpArray.forEach(t=>{if(t>=1&&t<=6)c[t-1]++;});if(pbdChart)pbdChart.destroy();if(tpArray.length>0){let ctx=document.getElementById("pbdChart");if(ctx)pbdChart=new Chart(ctx.getContext('2d'),{type:'bar',data:{labels:['TP1','TP2','TP3','TP4','TP5','TP6'],datasets:[{data:c,backgroundColor:['#ff6b6b','#ffa502','#ffd700','#2ed573','#1e90ff','#a855f7'],borderRadius:8}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{ticks:{stepSize:1}}}}});}let total=tpArray.length,intervensi=c[0]+c[1];document.getElementById("pbdAnalisisContent").innerHTML=`<div style="display:flex;justify-content:space-between;padding:8px 0;">🔴 Intervensi <strong>${intervensi}</strong></div><div style="display:flex;justify-content:space-between;padding:8px 0;">🟡 Pemulihan <strong>${c[2]+c[3]}</strong></div><div style="display:flex;justify-content:space-between;padding:8px 0;">🟢 Pengayaan <strong>${c[4]+c[5]}</strong></div>${total>0&&intervensi>total*0.3?'<p style="color:#ef4444;font-size:0.8rem;">⚠️ Intervensi segera!</p>':''}`;}
+        function updatePBDAnalysis(tpArray){let sc=getTPScale();let c=Array(sc.max).fill(0);tpArray.forEach(t=>{if(t>=1&&t<=sc.max)c[t-1]++;});if(pbdChart)pbdChart.destroy();let pal=['#ff6b6b','#ffa502','#ffd700','#2ed573','#1e90ff','#a855f7'];if(tpArray.length>0){let ctx=document.getElementById("pbdChart");if(ctx)pbdChart=new Chart(ctx.getContext('2d'),{type:'bar',data:{labels:tpRange(sc).map(t=>sc.labels?('TP'+t+' '+sc.labels[t-1]):'TP'+t),datasets:[{data:c,backgroundColor:tpRange(sc).map(t=>pal[tpIdx(t,sc)]),borderRadius:8}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{ticks:{stepSize:1}}}}});}let total=tpArray.length,nI=0,nP=0,nE=0;tpRange(sc).forEach(t=>{let b=tpBand(t,sc);if(b==='int')nI+=c[t-1];else if(b==='pem')nP+=c[t-1];else nE+=c[t-1];});document.getElementById("pbdAnalisisContent").innerHTML=`<div style="display:flex;justify-content:space-between;padding:8px 0;">🔴 Intervensi <strong>${nI}</strong></div><div style="display:flex;justify-content:space-between;padding:8px 0;">🟡 Pemulihan <strong>${nP}</strong></div><div style="display:flex;justify-content:space-between;padding:8px 0;">🟢 Pengayaan <strong>${nE}</strong></div>${total>0&&nI>total*0.3?'<p style="color:#ef4444;font-size:0.8rem;">⚠️ Intervensi segera!</p>':''}`;}
                function renderPBDIntervention(){
             let subj=document.getElementById("selectSubject").value;
             let kelas=document.getElementById("selectClass").value;
@@ -5113,13 +5149,13 @@ function renderProfilRadarChart(pbdSkills){
             if(!subj||!kelas||!skill||!sp)return'';
             
             let st=getActiveStudents();
-            let intervensiList=[], pemulihanList=[], pengayaanList=[];
+            let intervensiList=[], pemulihanList=[], pengayaanList=[];let _sc=getTPScale();
             
             st.forEach(s=>{
                 let ev=getPBD(subj,kelas,skill,sp,s.name);
                 let tp=ev.tp;
-                if(tp<=2) intervensiList.push({name:s.name,tp:tp});
-                else if(tp<=4) pemulihanList.push({name:s.name,tp:tp});
+                if(tpBand(tp,_sc)==='int') intervensiList.push({name:s.name,tp:tp});
+                else if(tpBand(tp,_sc)==='pem') pemulihanList.push({name:s.name,tp:tp});
                 else pengayaanList.push({name:s.name,tp:tp});
             });
             
@@ -6108,7 +6144,7 @@ function renderRankingAnalisisSoalan(examPilihan) {
             radarCard.innerHTML=`<div class="card-title"><i class="fas fa-chart-pie"></i> Radar Penguasaan DSKP</div><canvas id="profilRadarChart" height="200"></canvas><div class="radar-legend">${pbdSkills.map((s,i)=>`<div class="radar-legend-item"><div class="radar-legend-dot" style="background:${['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4'][i%6]};"></div><span>${s.name.substring(0,25)}</span></div>`).join('')}</div>`;
             let lastCard=analysisGrid.lastElementChild;analysisGrid.insertBefore(radarCard,lastCard);
             let ctx=document.getElementById('profilRadarChart');
-            if(ctx){new Chart(ctx.getContext('2d'),{type:'radar',data:{labels:pbdSkills.map(s=>s.name.substring(0,20)),datasets:[{label:'TP Purata',data:pbdSkills.map(s=>parseFloat(s.avgTP)),backgroundColor:'rgba(99,102,241,0.2)',borderColor:'#6366f1',borderWidth:2,pointBackgroundColor:pbdSkills.map((_,i)=>['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4'][i%6]),pointRadius:5}]},options:{responsive:true,maintainAspectRatio:true,scales:{r:{max:6,min:0,ticks:{stepSize:1,font:{size:9}},pointLabels:{font:{size:9}}}},plugins:{legend:{display:false}}}});}
+            if(ctx){new Chart(ctx.getContext('2d'),{type:'radar',data:{labels:pbdSkills.map(s=>s.name.substring(0,20)),datasets:[{label:'TP Purata',data:pbdSkills.map(s=>parseFloat(s.avgTP)),backgroundColor:'rgba(99,102,241,0.2)',borderColor:'#6366f1',borderWidth:2,pointBackgroundColor:pbdSkills.map((_,i)=>['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4'][i%6]),pointRadius:5}]},options:{responsive:true,maintainAspectRatio:true,scales:{r:{max:getTPScale().max,min:0,ticks:{stepSize:1,font:{size:9}},pointLabels:{font:{size:9}}}},plugins:{legend:{display:false}}}});}
         }
 
         function eksportPBDExcel(){let subj=document.getElementById("selectSubject").value,kelas=document.getElementById("selectClass").value,skill=document.getElementById("pbdSkillSelect").value,sp=document.getElementById("pbdSpSelect").value,ws=[["PBD",subj,kelas],[],["Nama","TP","Catatan"]];getActiveStudents().forEach(s=>{let ev=getPBD(subj,kelas,skill,sp,s.name);ws.push([s.name,ev.tp,ev.remark||""]);});let wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(ws),"PBD");XLSX.writeFile(wb,`PBD_${subj}_${kelas}.xlsx`);}
@@ -6116,19 +6152,14 @@ function renderRankingAnalisisSoalan(examPilihan) {
         // ==================== BORANG TRANSIT PBD ====================
         function getTPColor(tp){
             if(tp<=0) return {bg:'#f8fafc',text:'#94a3b8'};
-            if(tp===1) return {bg:'#fee2e2',text:'#dc2626'};
-            if(tp===2) return {bg:'#ffedd5',text:'#ea580c'};
-            if(tp===3) return {bg:'#fef9c3',text:'#ca8a04'};
-            if(tp===4) return {bg:'#dcfce7',text:'#16a34a'};
-            if(tp===5) return {bg:'#dbeafe',text:'#2563eb'};
-            if(tp===6) return {bg:'#ede9fe',text:'#7c3aed'};
-            return {bg:'#f8fafc',text:'#94a3b8'};
+            let i=tpIdx(tp);
+            return TP_BG[i]?{bg:TP_BG[i],text:TP_FG[i]}:{bg:'#f8fafc',text:'#94a3b8'};
         }
 
         function getTPLabel(tp){
             if(tp<=0) return 'Belum';
-            const labels=['TP 1','TP 2','TP 3','TP 4','TP 5','TP 6'];
-            return labels[tp-1]||'TP '+tp;
+            let sc=getTPScale();
+            return sc.labels?('TP'+tp+' '+sc.labels[tp-1]):('TP '+tp);
         }
 
         function cetakBorangTransitIndividu(){
@@ -6272,12 +6303,12 @@ function renderRankingAnalisisSoalan(examPilihan) {
                     });
                 });
                 let avgTP = allTPs.length > 0 ? (allTPs.reduce((a,b)=>a+b,0)/allTPs.length).toFixed(1) : '-';
-                let tpCount = [0,0,0,0,0,0];
-                allTPs.forEach(t => { if(t>=1&&t<=6) tpCount[t-1]++; });
+                let _sc=getTPScale(dskp); let tpCount = Array(_sc.max).fill(0);
+                allTPs.forEach(t => { if(t>=1&&t<=_sc.max) tpCount[t-1]++; });
                 let dominantTP = allTPs.length > 0 ? tpCount.indexOf(Math.max(...tpCount)) + 1 : 0;
                 let tafsiran = dominantTP<=0 ? '— Belum dinilai' :
-                    dominantTP<=2 ? '🔴 Memerlukan Intervensi — Bimbingan segera diperlukan' :
-                    dominantTP<=4 ? '🟡 Sederhana — Pemulihan dan latihan tambahan diperlukan' :
+                    tpBand(dominantTP,_sc)==='int' ? '🔴 Memerlukan Intervensi — Bimbingan segera diperlukan' :
+                    tpBand(dominantTP,_sc)==='pem' ? '🟡 Sederhana — Pemulihan dan latihan tambahan diperlukan' :
                                     '🟢 Baik — Pengayaan dan cabaran lanjutan';
 
                 // 1 halaman per kemahiran per pelajar
@@ -6319,8 +6350,8 @@ function renderRankingAnalisisSoalan(examPilihan) {
                         </div>
                         <table class="transit-sp-table">
                             <thead><tr>
-                                <th style="width:15%;text-align:left;padding-left:8px;">Kod SP</th>
-                                <th style="text-align:left;">Huraian Standard Pembelajaran</th>
+                                <th style="width:15%;text-align:left;padding-left:8px;">${_sc.assessBy==='kemahiran'?'Kod':'Kod SP'}</th>
+                                <th style="text-align:left;">${_sc.assessBy==='kemahiran'?'Unit penilaian (TP pada peringkat kemahiran)':'Huraian Standard Pembelajaran'}</th>
                                 <th style="width:10%;">TP</th>
                                 <th style="width:28%;">Ulasan Guru</th>
                                 <th style="width:13%;">Tarikh</th>
@@ -6348,7 +6379,7 @@ function renderRankingAnalisisSoalan(examPilihan) {
                 </td>
                             </tr>`;
                     });
-                    transitBody += `</tbody></table></div>`;
+                    transitBody += `</tbody></table></div>`; if(_sc.assessBy==='kemahiran'){ transitBody += `<div style="margin:0 0 8px;font-size:0.56rem;color:#475569;line-height:1.35;">`+pbdRujukanHTML(skill,_sc,true)+`</div>`; }
 
                     // Rumusan (hanya pada halaman kemahiran terakhir pelajar)
                     if(skillIdx === dskp.skills.length - 1) {
@@ -6548,8 +6579,8 @@ ${transitBody}
 
                     let avgTP = studentTPs.length>0 ? (studentTPs.reduce((a,b)=>a+b,0)/studentTPs.length).toFixed(1) : '—';
                     let avgNum = parseFloat(avgTP);
-                    let statusColor = isNaN(avgNum)?'#94a3b8':avgNum<=2?'#dc2626':avgNum<=4?'#d97706':'#059669';
-                    let statusLabel = isNaN(avgNum)?'—':avgNum<=2?'Intervensi':avgNum<=4?'Pemulihan':'Pengayaan';
+                    let statusColor = isNaN(avgNum)?'#94a3b8':tpBand(avgNum)==='int'?'#dc2626':tpBand(avgNum)==='pem'?'#d97706':'#059669';
+                    let statusLabel = isNaN(avgNum)?'—':tpBandLabel(tpBand(avgNum));
                     transitHTML += `
                         <td style="font-weight:800;color:#4f46e5;font-size:0.62rem;">${avgTP}</td>
                         <td><span style="font-size:0.52rem;font-weight:700;color:${statusColor};">${statusLabel}</span></td>
@@ -6583,9 +6614,9 @@ ${transitBody}
                 <div class="tk-footer">
                     <div class="tk-legend">
                         <strong>LEGENDA:</strong>
-                        <span style="background:#fee2e2;color:#dc2626;padding:2px 6px;border-radius:4px;font-weight:700;margin-left:6px;">TP 1-2 Intervensi</span>
-                        <span style="background:#fef9c3;color:#ca8a04;padding:2px 6px;border-radius:4px;font-weight:700;margin-left:4px;">TP 3-4 Pemulihan</span>
-                        <span style="background:#dcfce7;color:#16a34a;padding:2px 6px;border-radius:4px;font-weight:700;margin-left:4px;">TP 5-6 Pengayaan</span>
+                        <span style="background:#fee2e2;color:#dc2626;padding:2px 6px;border-radius:4px;font-weight:700;margin-left:6px;">${tpLegendText('int')}</span>
+                        <span style="background:#fef9c3;color:#ca8a04;padding:2px 6px;border-radius:4px;font-weight:700;margin-left:4px;">${tpLegendText('pem')}</span>
+                        <span style="background:#dcfce7;color:#16a34a;padding:2px 6px;border-radius:4px;font-weight:700;margin-left:4px;">${tpLegendText('pen')}</span>
                         <span style="background:#f1f5f9;color:#94a3b8;padding:2px 6px;border-radius:4px;margin-left:4px;">— Belum dinilai</span>
                     </div>
                     <div class="tk-sign">
@@ -6788,7 +6819,7 @@ ${transitBody}
                 let tings=Object.keys(dskpDatabase[subj]);
                 if(tings.length>0){
                     hasDSKP = true;
-                    tings.forEach(t=>{ dskpInfo+=`<span class="settings-dskp-badge active">✅ ${subj}: ${t}<button type="button" class="settings-dskp-badge-del" title="Padam DSKP ini" onclick="padamDSKP('${subj.replace(/'/g,"\\'")}','${t.replace(/'/g,"\\'")}')"><i class="fas fa-times"></i></button></span>`; });
+                    tings.forEach(t=>{ dskpInfo+=`<span class="settings-dskp-badge active">✅ ${subj}: ${t}${dskpDatabase[subj][t].scale?' (TP1-'+dskpDatabase[subj][t].scale.max+')':''}<button type="button" class="settings-dskp-badge-del" title="Padam DSKP ini" onclick="padamDSKP('${subj.replace(/'/g,"\\'")}','${t.replace(/'/g,"\\'")}')"><i class="fas fa-times"></i></button></span>`; });
                 }
             });
             if(!hasDSKP) dskpInfo = '<span class="settings-dskp-badge inactive">⚠️ Tiada DSKP dimuat naik</span>';
@@ -7044,7 +7075,7 @@ ${transitBody}
                     let tings=Object.keys(dskpDatabase[subj]);
                     if(tings.length>0){
                         hasDSKP = true;
-                        tings.forEach(t=>{ list+=`<span class="settings-dskp-badge active">✅ ${subj}: ${t}<button type="button" class="settings-dskp-badge-del" title="Padam DSKP ini" onclick="padamDSKP('${subj.replace(/'/g,"\\'")}','${t.replace(/'/g,"\\'")}')"><i class="fas fa-times"></i></button></span>`; });
+                        tings.forEach(t=>{ list+=`<span class="settings-dskp-badge active">✅ ${subj}: ${t}${dskpDatabase[subj][t].scale?' (TP1-'+dskpDatabase[subj][t].scale.max+')':''}<button type="button" class="settings-dskp-badge-del" title="Padam DSKP ini" onclick="padamDSKP('${subj.replace(/'/g,"\\'")}','${t.replace(/'/g,"\\'")}')"><i class="fas fa-times"></i></button></span>`; });
                     }
                 });
                 if(!hasDSKP) list = '<span class="settings-dskp-badge inactive">⚠️ Tiada DSKP dimuat naik</span>';
@@ -7340,7 +7371,17 @@ function salinSenaraiPelajar() {
 
             // Adapter 1: format Bahasa Melayu/Bahasa Inggeris/BC dll.
             // levels[ting].kemahiran { key: {code, name, spList:[{code,desc}]} }
-            if(levelData.kemahiran){
+            if(levelData.penilaian && levelData.kemahiran){
+                Object.keys(levelData.kemahiran).forEach(key => {
+                    let kem = levelData.kemahiran[key];
+                    let ruj = [];
+                    (kem.standard_pembelajaran||[]).forEach(g => (g.sp||[]).forEach(x => ruj.push({ code:x.code, desc:x.desc, kelompok:(g.code||'')+' '+(g.desc||'') })));
+                    let kod = kem.code || key, nama = kem.name || key;
+                    skills.push({ code:kod, name:nama, spList:[{ code:kod, desc:'Penguasaan '+nama }],
+                        kompetensi:kem.kompetensi||[], standard_prestasi:kem.standard_prestasi||[], sp_rujukan:ruj, penerangan:kem.penerangan||'', nota:kem.nota||[] });
+                });
+            }
+            else if(levelData.kemahiran){
                 Object.keys(levelData.kemahiran).forEach(key => {
                     let kem = levelData.kemahiran[key];
                     if(kem.spList && Array.isArray(kem.spList)){
@@ -7375,6 +7416,19 @@ function salinSenaraiPelajar() {
             return skills;
         }
 
+        function extractDSKPMeta(levelData){
+            let p = levelData && levelData.penilaian; if(!p) return null;
+            let max = parseInt(p.max_tp) || 6, b = p.bands || {};
+            let mx = (a,d) => (Array.isArray(a)&&a.length) ? Math.max(...a) : d;
+            let CM = {3:[1,3,4],4:[1,3,4,5],5:[1,2,3,4,5],6:[1,2,3,4,5,6]};
+            let tps = (p.tp||[]).slice().sort((a,c)=>a.tp-c.tp);
+            let labels = tps.length===max ? tps.map(x => String(x.label||'').charAt(0).toUpperCase()+String(x.label||'').slice(1).toLowerCase()) : null;
+            return { scale:{ max:max, labels:labels, cmap:CM[max]||Array.from({length:max},(_,i)=>Math.min(6,i+1)),
+                       intMax:mx(b.intervensi,Math.ceil(max/3)), pemMax:mx(b.pemulihan,Math.ceil(max*2/3)),
+                       mastery:p.mastery_min||Math.min(max,4), assessBy:p.unit==='kemahiran'?'kemahiran':'sp', tp:p.tp||[], sumber:p.sumber||'' },
+                     aspek:levelData.aspek||null, kurikulum:levelData.curriculum||'' };
+        }
+
         function uploadDSKP(){
             let subj = document.getElementById("dskpSubjectSelect").value;
             let fileInput = document.getElementById("dskpFileInput");
@@ -7387,7 +7441,7 @@ function salinSenaraiPelajar() {
             reader.onload = function(e){
                 try {
                     let json = JSON.parse(e.target.result);
-                    let allSkills = {};
+                    let allSkills = {}; let allMeta = {};
 
                     if(json.skills && Array.isArray(json.skills)){
                         allSkills["Tingkatan 5"] = json.skills;
@@ -7401,7 +7455,7 @@ function salinSenaraiPelajar() {
                             let tingFormatted = "Tingkatan " + tingNum;
 
                             let skills = normalizeDSKPLevel(levelData);
-                            if(skills.length > 0) allSkills[tingFormatted] = skills;
+                            if(skills.length > 0) allSkills[tingFormatted] = skills; let _m = extractDSKPMeta(levelData); if(_m && skills.length > 0) allMeta[tingFormatted] = _m;
                         });
                     }
                     else { throw new Error("Format JSON tidak dikenali."); }
@@ -7411,8 +7465,8 @@ function salinSenaraiPelajar() {
                     if(!dskpDatabase[subj]) dskpDatabase[subj] = {};
                     let savedTing = [];
                     Object.keys(allSkills).forEach(ting => {
-                        dskpDatabase[subj][ting] = { skills: allSkills[ting] };
-                        savedTing.push(ting + " (" + allSkills[ting].length + " kemahiran/standard)");
+                        dskpDatabase[subj][ting] = Object.assign({ skills: allSkills[ting] }, allMeta[ting] || {});
+                        savedTing.push(ting + " (" + allSkills[ting].length + " kemahiran/standard" + (allMeta[ting] ? ", skala TP1-" + allMeta[ting].scale.max : "") + ")");
                     });
                     saveAll();
                     alert(`✅ DSKP untuk ${subj} berjaya dimuat naik!\n\nTingkatan dikesan: ${savedTing.join(', ')}`);
@@ -8252,4 +8306,3 @@ ${reportHTML}
     </div>
 </body>
 </html>
-
