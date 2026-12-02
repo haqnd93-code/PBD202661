@@ -7372,14 +7372,27 @@ function salinSenaraiPelajar() {
             // Adapter 1: format Bahasa Melayu/Bahasa Inggeris/BC dll.
             // levels[ting].kemahiran { key: {code, name, spList:[{code,desc}]} }
             if(levelData.penilaian && levelData.kemahiran){
+                let bySP = (levelData.penilaian.unit||'') !== 'kemahiran';
                 Object.keys(levelData.kemahiran).forEach(key => {
                     let kem = levelData.kemahiran[key];
-                    let ruj = [];
-                    (kem.standard_pembelajaran||[]).forEach(g => (g.sp||[]).forEach(x => ruj.push({ code:x.code, desc:x.desc, kelompok:(g.code||'')+' '+(g.desc||'') })));
-                    let kod = kem.code || key, nama = kem.name || key;
-                    skills.push({ code:kod, name:nama, spList:[{ code:kod, desc:'Penguasaan '+nama }],
-                        kompetensi:kem.kompetensi||[], standard_prestasi:kem.standard_prestasi||[], sp_rujukan:ruj, penerangan:kem.penerangan||'', nota:kem.nota||[] });
+                    let ruj = [], spl = [];
+                    (kem.standard_pembelajaran||[]).forEach(g => (g.sp||[]).forEach(x => { ruj.push({ code:x.code, desc:x.desc, kelompok:(g.code||'')+' '+(g.desc||'') }); spl.push({ code:x.code, desc:x.desc }); }));
+                    let kod = kem.code || key, nama = kem.name || key, guna = bySP && spl.length > 0;
+                    skills.push({ code:kod, name:nama, spList: guna ? spl : [{ code:kod, desc:'Penguasaan '+nama }],
+                        kompetensi:kem.kompetensi||[], standard_prestasi:kem.standard_prestasi||[], sp_rujukan: guna ? [] : ruj, penerangan:kem.penerangan||'', nota:kem.nota||[] });
                 });
+                // Aspek bertanda dinilai (Seni Bahasa, Tatabahasa): setiap item dinilai sebagai satu SP
+                if(bySP && levelData.aspek){
+                    Object.keys(levelData.aspek).forEach(ak => {
+                        let a = levelData.aspek[ak];
+                        if(!a || a.dinilai !== true) return;
+                        (a.kumpulan||[]).forEach(g => {
+                            let its = (g.items||[]).filter(x => x && x.code);
+                            if(its.length) skills.push({ code:g.code, name:g.name||a.name||g.code, spList:its.map(x => ({ code:x.code, desc:x.desc||x.code })),
+                                kompetensi:[], standard_prestasi:levelData.penilaian.tp||[], sp_rujukan:[], penerangan:a.penerangan||'', nota:a.nota?[a.nota]:[] });
+                        });
+                    });
+                }
             }
             else if(levelData.kemahiran){
                 Object.keys(levelData.kemahiran).forEach(key => {
