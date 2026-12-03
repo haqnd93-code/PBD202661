@@ -2266,7 +2266,7 @@ function lihatPemetaanExam() {
             let prevCls  = cSel.value  || allClasses[0]  || '';
             if(ySel){
                 ySel.innerHTML='';
-                allYears.forEach(y=>ySel.appendChild(new Option('📅 '+y, y)));
+                yearsAktifDahulu().forEach(y=>ySel.appendChild(new Option('📅 '+y+(y===currentYear?' (aktif)':''), y)));
                 ySel.value = allYears.includes(prevYear) ? prevYear : (allYears[allYears.length-1]||'');
                 if(ySel.value) currentYear = ySel.value;
             }
@@ -2300,6 +2300,11 @@ function lihatPemetaanExam() {
             allYears=allYears.filter(x=>x!==y);
             if(currentYear===y) currentYear=allYears[allYears.length-1]||'';
             saveAll(); refreshSelectors(); refreshSettingsSelects();
+        }
+        // Senarai tahun: tahun pengajaran aktif di hadapan, kemudian tahun lain (terbaharu dahulu)
+        function yearsAktifDahulu(){
+            let rest=(allYears||[]).filter(y=>y!==currentYear).sort().reverse();
+            return (allYears||[]).includes(currentYear)?[currentYear].concat(rest):rest;
         }
         function setTahunAktif(y){
             currentYear=y; saveAll(); refreshSelectors(); renderCurrentPage();
@@ -6886,7 +6891,7 @@ ${transitBody}
                         <div class="settings-card-header"><i class="fas fa-calendar-alt" style="color:#0f766e;"></i> 📅 Pengurusan Tahun Pengajaran</div>
                         <p style="font-size:0.78rem;color:#134e4a;margin-bottom:14px;"><i class="fas fa-info-circle"></i> Tahun aktif menentukan dataset semasa. Setiap tahun menyimpan data pelajar berasingan mengikut Subjek + Kelas.</p>
                         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;" id="yearTagList">
-                            ${allYears.map(y=>`<span class="settings-tag" style="background:${y===currentYear?'#0f766e':'#ccfbf1'};color:${y===currentYear?'#fff':'#134e4a'};border:1.5px solid ${y===currentYear?'#0f766e':'#5eead4'};cursor:pointer;" onclick="setTahunAktif('${y}')" title="Klik untuk aktifkan">${y===currentYear?'✅ ':''} ${y} <i class="fas fa-times" onclick="event.stopPropagation();padamTahun('${y}')" title="Padam" style="margin-left:6px;opacity:0.7;"></i></span>`).join('')}
+                            ${yearsAktifDahulu().map(y=>`<span class="settings-tag" style="background:${y===currentYear?'#0f766e':'#ccfbf1'};color:${y===currentYear?'#fff':'#134e4a'};border:1.5px solid ${y===currentYear?'#0f766e':'#5eead4'};cursor:pointer;" onclick="setTahunAktif('${y}')" title="Klik untuk aktifkan">${y===currentYear?'✅ ':''} ${y} <i class="fas fa-times" onclick="event.stopPropagation();padamTahun('${y}')" title="Padam" style="margin-left:6px;opacity:0.7;"></i></span>`).join('')}
                         </div>
                         <div class="settings-input-group">
                             <input type="number" id="newYearInput" class="settings-input" placeholder="Tahun baru (cth: 2026)" min="2000" max="2100" style="max-width:200px;">
@@ -6955,7 +6960,7 @@ ${transitBody}
                                 <input type="text" id="settingsIC" placeholder="No Kad Pengenalan (optional)">
                                 <select id="settingsSubj"><option value="">-- Pilih Subjek --</option>${allSubjects.map(s=>`<option value="${s}">${s}</option>`).join('')}</select>
                                 <select id="settingsCls" onchange="refreshMarkInputsForClass()">${'<option value="">-- Pilih Kelas --</option>' + allClasses.map(c=>`<option value="${c}">${c}</option>`).join('')}</select>
-                                <select id="settingsYear" style="border:1.5px solid #5eead4;background:#f0fdfa;color:#134e4a;font-weight:700;border-radius:10px;padding:10px 12px;font-size:0.875rem;">${allYears.map(y=>`<option value="${y}" ${y===currentYear?'selected':''}>${y}</option>`).join('')}</select>
+                                <select id="settingsYear" style="border:1.5px solid #5eead4;background:#f0fdfa;color:#134e4a;font-weight:700;border-radius:10px;padding:10px 12px;font-size:0.875rem;">${yearsAktifDahulu().map(y=>`<option value="${y}" ${y===currentYear?'selected':''}>${y}</option>`).join('')}</select>
                                 <input type="text" id="settingsUlasan" placeholder="Ulasan / Catatan" style="grid-column:1/-1;">
                             </div>
                             <div id="settingsMarksContainer" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
@@ -6978,7 +6983,7 @@ ${transitBody}
                             </div>
                             <div style="margin-bottom:12px;">
                                 <label style="font-size:0.75rem; font-weight:600;">📅 Tahun Pengajaran (untuk semua pelajar)</label>
-                                <select id="bulkYearSelect" class="settings-input" style="width:100%; margin-top:4px; border-color:#5eead4; background:#f0fdfa; color:#134e4a; font-weight:700;">${allYears.map(y=>`<option value="${y}" ${y===currentYear?'selected':''}>${y}</option>`).join('')}</select>
+                                <select id="bulkYearSelect" class="settings-input" style="width:100%; margin-top:4px; border-color:#5eead4; background:#f0fdfa; color:#134e4a; font-weight:700;">${yearsAktifDahulu().map(y=>`<option value="${y}" ${y===currentYear?'selected':''}>${y}</option>`).join('')}</select>
                             </div>
                             <div style="margin-bottom:12px;">
                                 <label style="font-size:0.75rem; font-weight:600;">📋 Senarai Nama (satu baris satu nama)</label>
@@ -7046,7 +7051,7 @@ ${transitBody}
             let yearList = document.getElementById("yearTagList");
             if(subjList) subjList.innerHTML = allSubjects.map(s=>`<span class="settings-tag purple">${s} <i class="fas fa-times" onclick="padamSubjek('${s}')" title="Padam"></i></span>`).join('');
             if(clsList) clsList.innerHTML = allClasses.map(c=>`<span class="settings-tag blue">${c} <i class="fas fa-times" onclick="padamKelas('${c}')" title="Padam"></i></span>`).join('');
-            if(yearList) yearList.innerHTML = allYears.map(y=>`<span class="settings-tag" style="background:${y===currentYear?'#0f766e':'#ccfbf1'};color:${y===currentYear?'#fff':'#134e4a'};border:1.5px solid ${y===currentYear?'#0f766e':'#5eead4'};cursor:pointer;" onclick="setTahunAktif('${y}')" title="Klik untuk aktifkan">${y===currentYear?'✅ ':''} ${y} <i class="fas fa-times" onclick="event.stopPropagation();padamTahun('${y}')" title="Padam" style="margin-left:6px;opacity:0.7;"></i></span>`).join('');
+            if(yearList) yearList.innerHTML = yearsAktifDahulu().map(y=>`<span class="settings-tag" style="background:${y===currentYear?'#0f766e':'#ccfbf1'};color:${y===currentYear?'#fff':'#134e4a'};border:1.5px solid ${y===currentYear?'#0f766e':'#5eead4'};cursor:pointer;" onclick="setTahunAktif('${y}')" title="Klik untuk aktifkan">${y===currentYear?'✅ ':''} ${y} <i class="fas fa-times" onclick="event.stopPropagation();padamTahun('${y}')" title="Padam" style="margin-left:6px;opacity:0.7;"></i></span>`).join('');
             
             // Update subject dropdowns
             ["dskpSubjectSelect","settingsSubj","bulkSubjectSelect","copySourceSubject","copyTargetSubject"].forEach(id=>{
@@ -7076,7 +7081,7 @@ ${transitBody}
                 if(el){
                     let prev = el.value;
                     el.innerHTML='';
-                    allYears.forEach(y=>{
+                    yearsAktifDahulu().forEach(y=>{
                         let o=new Option(y,y);
                         if((prev && y===prev) || (!prev && y===currentYear)) o.selected=true;
                         el.appendChild(o);
