@@ -3085,8 +3085,8 @@ let p = completedExamsList.length > 0 ? (sum / completedExamsList.length).toFixe
                 let kMark=0;
                 kertas.soalan.forEach((soal,si)=>{
                     if(!items[si]||typeof items[si]!=="object") items[si]={mark:0,fullMark:soal.markahPenuh};
-                    let val=toNumber(document.getElementById("im_"+ki+"_"+si)?.value, NaN);
-                    if(Number.isNaN(val)) val=toNumber(items[si].mark,0);
+                    let _el=document.getElementById("im_"+ki+"_"+si); let val=toNumber(_el?.value, NaN);
+                    if(Number.isNaN(val)) val=_el?toNumber(_el.value===""?0:items[si].mark,0):toNumber(items[si].mark,0);
                     items[si].fullMark=soal.markahPenuh;
                     items[si].mark=Math.max(0,val);
                     kMark+=items[si].mark;
@@ -3235,7 +3235,7 @@ let p = completedExamsList.length > 0 ? (sum / completedExamsList.length).toFixe
                     let item=items[si]||{mark:0};
                     html+=`<div style="text-align:center;">
                       <div style="font-size:0.65rem;color:${soal.pilihan?'#d97706':'#94a3b8'};font-weight:600;">${soal.no}${soal.pilihan?' (pilihan)':''}</div>
-                      <input type="number" id="im_${ki}_${si}" value="${item.mark}" min="0" max="${soal.markahPenuh}" step="0.01" style="width:100%;padding:6px;border-radius:6px;border:1.5px solid #e2e8f0;text-align:center;font-weight:600;font-size:0.8rem;" onchange="hitungCepat()">
+                      <input type="number" id="im_${ki}_${si}" value="${(item.mark===0||item.mark==='0'||item.mark==null||item.mark==='')?'':item.mark}" min="0" max="${soal.markahPenuh}" step="0.01" inputmode="decimal" onfocus="this.select()" style="width:100%;padding:6px;border-radius:6px;border:1.5px solid #e2e8f0;text-align:center;font-weight:600;font-size:0.8rem;" oninput="hitungCepat()" onchange="hitungCepat()">
                       <div style="font-size:0.55rem;color:#cbd5e1;">/${soal.markahPenuh}</div>
                     </div>`;
                 });
@@ -3279,8 +3279,8 @@ let p = completedExamsList.length > 0 ? (sum / completedExamsList.length).toFixe
                 let items=examData[kertas.nama]||[];
                 kertas.soalan.forEach((soal,si)=>{
                     if(!items[si]||typeof items[si]!=="object") items[si]={mark:0,fullMark:soal.markahPenuh};
-                    let val=toNumber(document.getElementById("im_"+ki+"_"+si)?.value,NaN);
-                    if(Number.isNaN(val)) val=toNumber(items[si].mark,0);
+                    let _el=document.getElementById("im_"+ki+"_"+si); let val=toNumber(_el?.value, NaN);
+                    if(Number.isNaN(val)) val=_el?toNumber(_el.value===""?0:items[si].mark,0):toNumber(items[si].mark,0);
                     items[si].fullMark=soal.markahPenuh;
                     items[si].mark=Math.max(0,val);
                 });
