@@ -6819,7 +6819,7 @@ ${transitBody}
                 let tings=Object.keys(dskpDatabase[subj]);
                 if(tings.length>0){
                     hasDSKP = true;
-                    tings.forEach(t=>{ dskpInfo+=`<span class="settings-dskp-badge active">✅ ${subj}: ${t}${dskpDatabase[subj][t].scale?' (TP1-'+dskpDatabase[subj][t].scale.max+')':''}<button type="button" class="settings-dskp-badge-del" title="Padam DSKP ini" onclick="padamDSKP('${subj.replace(/'/g,"\\'")}','${t.replace(/'/g,"\\'")}')"><i class="fas fa-times"></i></button></span>`; });
+                    tings.forEach(t=>{ dskpInfo+=`<span class="settings-dskp-badge active">✅ ${subj}: ${t}${dskpDatabase[subj][t].kurikulum?' ['+dskpDatabase[subj][t].kurikulum+']':''}${dskpDatabase[subj][t].scale?' (TP1-'+dskpDatabase[subj][t].scale.max+')':''}<button type="button" class="settings-dskp-badge-del" title="Padam DSKP ini" onclick="padamDSKP('${subj.replace(/'/g,"\\'")}','${t.replace(/'/g,"\\'")}')"><i class="fas fa-times"></i></button></span>`; });
                 }
             });
             if(!hasDSKP) dskpInfo = '<span class="settings-dskp-badge inactive">⚠️ Tiada DSKP dimuat naik</span>';
@@ -6977,14 +6977,14 @@ ${transitBody}
 
                 <div class="settings-section" data-settings-section="dskp">
                     <div class="settings-full-card">
-                        <div class="settings-card-header"><i class="fas fa-cloud-upload-alt"></i> Muat Naik DSKP (Standard Kurikulum)</div>
-                        <p style="font-size:0.78rem;color:#64748b;margin-bottom:12px;">Muat naik fail JSON DSKP. Pilih subjek, kemudian pilih fail JSON. <b>Tingkatan dikesan automatik.</b></p>
+                        <div class="settings-card-header"><i class="fas fa-cloud-upload-alt"></i> Muat Naik DK / DSKP (Standard Kurikulum)</div>
+                        <p style="font-size:0.78rem;color:#64748b;margin-bottom:12px;">Muat naik satu atau banyak fail JSON DK/DSKP (mana-mana subjek). <b>Subjek &amp; tingkatan dikesan automatik</b> daripada fail; pilih subjek hanya jika mahu menimpa. Subjek baharu ditambah sendiri.</p>
                         <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
-                            <select id="dskpSubjectSelect" class="settings-input" style="flex:1;min-width:200px;"><option value="">-- Pilih Subjek --</option>${allSubjects.map(s=>`<option value="${s}">${s}</option>`).join('')}</select>
+                            <select id="dskpSubjectSelect" class="settings-input" style="flex:1;min-width:200px;"><option value="">🔍 Auto-kesan subjek daripada fail</option>${allSubjects.map(s=>`<option value="${s}">${s}</option>`).join('')}</select>
                             <label class="settings-upload-zone" for="dskpFileInput" style="flex:1;min-width:200px;padding:12px;cursor:pointer;">
                                 <i class="fas fa-file-upload" style="font-size:1.2rem;margin-bottom:4px;"></i>
-                                <p style="margin:0;">Klik untuk pilih fail JSON</p>
-                                <input type="file" id="dskpFileInput" accept=".json" onchange="this.parentElement.querySelector('p').textContent=this.files[0]?this.files[0].name:'Klik untuk pilih fail JSON'">
+                                <p style="margin:0;">Klik untuk pilih fail JSON (boleh banyak fail)</p>
+                                <input type="file" id="dskpFileInput" accept=".json,application/json" multiple onchange="this.parentElement.querySelector('p').textContent=this.files.length>1?this.files.length+' fail dipilih':(this.files[0]?this.files[0].name:'Klik untuk pilih fail JSON (boleh banyak fail)')">
                             </label>
                             <button class="btn btn-success" onclick="uploadDSKP()"><i class="fas fa-upload"></i> Muat Naik</button>
                         </div>
@@ -7075,7 +7075,7 @@ ${transitBody}
                     let tings=Object.keys(dskpDatabase[subj]);
                     if(tings.length>0){
                         hasDSKP = true;
-                        tings.forEach(t=>{ list+=`<span class="settings-dskp-badge active">✅ ${subj}: ${t}${dskpDatabase[subj][t].scale?' (TP1-'+dskpDatabase[subj][t].scale.max+')':''}<button type="button" class="settings-dskp-badge-del" title="Padam DSKP ini" onclick="padamDSKP('${subj.replace(/'/g,"\\'")}','${t.replace(/'/g,"\\'")}')"><i class="fas fa-times"></i></button></span>`; });
+                        tings.forEach(t=>{ list+=`<span class="settings-dskp-badge active">✅ ${subj}: ${t}${dskpDatabase[subj][t].kurikulum?' ['+dskpDatabase[subj][t].kurikulum+']':''}${dskpDatabase[subj][t].scale?' (TP1-'+dskpDatabase[subj][t].scale.max+')':''}<button type="button" class="settings-dskp-badge-del" title="Padam DSKP ini" onclick="padamDSKP('${subj.replace(/'/g,"\\'")}','${t.replace(/'/g,"\\'")}')"><i class="fas fa-times"></i></button></span>`; });
                     }
                 });
                 if(!hasDSKP) list = '<span class="settings-dskp-badge inactive">⚠️ Tiada DSKP dimuat naik</span>';
@@ -7373,10 +7373,9 @@ function salinSenaraiPelajar() {
             // levels[ting].kemahiran { key: {code, name, spList:[{code,desc}]} }
             if(levelData.penilaian && levelData.kemahiran){
                 let bySP = (levelData.penilaian.unit||'') !== 'kemahiran';
-                Object.keys(levelData.kemahiran).forEach(key => {
-                    let kem = levelData.kemahiran[key];
+                (Array.isArray(levelData.kemahiran) ? levelData.kemahiran.map((v,i)=>[v.key||('K'+(i+1)),v]) : Object.keys(levelData.kemahiran).map(k=>[k,levelData.kemahiran[k]])).forEach(([key,kem]) => {
                     let ruj = [], spl = [];
-                    (kem.standard_pembelajaran||[]).forEach(g => (g.sp||[]).forEach(x => { ruj.push({ code:x.code, desc:x.desc, kelompok:(g.code||'')+' '+(g.desc||'') }); spl.push({ code:x.code, desc:x.desc }); }));
+                    (kem.standard_pembelajaran||[]).forEach(g => (g.sp ? g.sp : [g]).forEach(x => { if(!x || !x.code) return; ruj.push({ code:x.code, desc:x.desc, kelompok:(g.sp?((g.code||'')+' '+(g.desc||'')):'Standard Pembelajaran') }); spl.push({ code:x.code, desc:x.desc }); }));
                     let kod = kem.code || key, nama = kem.name || key, guna = bySP && spl.length > 0;
                     skills.push({ code:kod, name:nama, spList: guna ? spl : [{ code:kod, desc:'Penguasaan '+nama }],
                         kompetensi:kem.kompetensi||[], standard_prestasi:kem.standard_prestasi||[], sp_rujukan: guna ? [] : ruj, penerangan:kem.penerangan||'', nota:kem.nota||[] });
@@ -7439,57 +7438,109 @@ function salinSenaraiPelajar() {
             return { scale:{ max:max, labels:labels, cmap:CM[max]||Array.from({length:max},(_,i)=>Math.min(6,i+1)),
                        intMax:mx(b.intervensi,Math.ceil(max/3)), pemMax:mx(b.pemulihan,Math.ceil(max*2/3)),
                        mastery:p.mastery_min||Math.min(max,4), assessBy:p.unit==='kemahiran'?'kemahiran':'sp', tp:p.tp||[], sumber:p.sumber||'' },
-                     aspek:levelData.aspek||null, kurikulum:levelData.curriculum||'' };
+                     aspek:levelData.aspek||null, kurikulum:levelData.curriculum||levelData.kurikulum||'' };
+        }
+
+        // ---- Pembantu kesan subjek / tingkatan secara automatik ----
+        function normKey(x){ return String(x||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
+        function detectSubject(json){
+            let cands = [json.subject, json.subjek, json.mata_pelajaran, json.matapelajaran, json.nama_subjek,
+                         json.metadata && (json.metadata.subject || json.metadata.subjek)];
+            let raw = cands.find(v => typeof v === 'string' && v.trim());
+            if(!raw) return null;
+            raw = raw.trim();
+            let hit = allSubjects.find(x => normKey(x) === normKey(raw));
+            return hit || raw;   // jika belum wujud, nama dari fail digunakan (subjek baharu)
+        }
+        function detectTingkatan(tingKey, levelData){
+            let m = String(tingKey).match(/(?:tingkatan|ting|form|f|t)[_\s-]*(\d+)/i) || String(tingKey).match(/^(\d+)$/);
+            let n = m ? parseInt(m[1]) : NaN;
+            if(!(n >= 1 && n <= 5)) n = parseInt(levelData && (levelData.tingkatan || levelData.level || levelData.form || levelData.ting));
+            return (n >= 1 && n <= 5) ? n : null;
+        }
+        // Adapter generik: cari mana-mana senarai objek {kod, huraian} dalam pokok JSON sebagai SP
+        function genericScan(node, trail, out, depth){
+            if(!node || typeof node !== 'object' || depth > 8) return;
+            const CK=['code','kod','standard_code','id'], DK=['desc','huraian','description','deskripsi','text','teks','nama','name','tajuk','title'];
+            const pick=(o,ks)=>{ for(let k of ks){ if(typeof o[k]==='string' && o[k].trim()) return o[k].trim(); if(typeof o[k]==='number') return String(o[k]); } return ''; };
+            if(Array.isArray(node)){
+                let leaves = node.filter(o => o && typeof o==='object' && !Array.isArray(o) && pick(o,CK) && pick(o,DK) && !Object.values(o).some(v => Array.isArray(v) && v.length && typeof v[0]==='object'));
+                if(leaves.length && leaves.length >= node.length*0.6){
+                    out.push({ code: trail.code || pick(leaves[0],CK).split('.')[0] || ('K'+(out.length+1)), name: trail.name || ('Bahagian '+(out.length+1)),
+                               spList: leaves.map(o => ({ code: pick(o,CK), desc: pick(o,DK) })) });
+                    return;
+                }
+                node.forEach(o => genericScan(o, trail, out, depth+1));
+                return;
+            }
+            let t = Object.assign({}, trail);
+            let nm = pick(node,['name','nama','tajuk','title','topic','tema','bidang','unit','modul']); if(nm) t.name = nm;
+            let cd = pick(node,['code','kod']); if(cd) t.code = cd;
+            Object.keys(node).forEach(k => { if(typeof node[k]==='object') genericScan(node[k], (nm||cd)?t:Object.assign({},t,{name:t.name||k}), out, depth+1); });
         }
 
         function uploadDSKP(){
-            let subj = document.getElementById("dskpSubjectSelect").value;
+            let subjSel = document.getElementById("dskpSubjectSelect").value;   // kosong = auto-kesan
             let fileInput = document.getElementById("dskpFileInput");
-            let file = fileInput.files[0];
+            let files = Array.from(fileInput.files || []);
+            if(!files.length){ alert("❌ Sila pilih sekurang-kurangnya satu fail JSON DK/DSKP."); return; }
 
-            if(!subj){ alert("❌ Sila pilih Subjek terlebih dahulu."); return; }
-            if(!file){ alert("❌ Sila pilih fail JSON DSKP."); return; }
-
-            let reader = new FileReader();
-            reader.onload = function(e){
-                try {
-                    let json = JSON.parse(e.target.result);
-                    let allSkills = {}; let allMeta = {};
-
-                    if(json.skills && Array.isArray(json.skills)){
-                        allSkills["Tingkatan 5"] = json.skills;
-                    }
-                    else if(json.levels){
-                        Object.keys(json.levels).forEach(tingKey => {
-                            let levelData = json.levels[tingKey];
-                            let match = String(tingKey).match(/tingkatan[_\s]*(\d+)/i);
-                            // Sokong: key objek "tingkatan_4", atau levels[] array dengan medan tingkatan/level/form (cth. Perniagaan)
-                            let tingNum = match ? parseInt(match[1]) : (parseInt(levelData.tingkatan || levelData.level || levelData.form) || 5);
-                            let tingFormatted = "Tingkatan " + tingNum;
-
-                            let skills = normalizeDSKPLevel(levelData);
-                            if(skills.length > 0) allSkills[tingFormatted] = skills; let _m = extractDSKPMeta(levelData); if(_m && skills.length > 0) allMeta[tingFormatted] = _m;
-                        });
-                    }
-                    else { throw new Error("Format JSON tidak dikenali."); }
-
-                    if(Object.keys(allSkills).length === 0) throw new Error("Tiada kemahiran/standard pembelajaran ditemui dalam fail ini.");
-
-                    if(!dskpDatabase[subj]) dskpDatabase[subj] = {};
-                    let savedTing = [];
-                    Object.keys(allSkills).forEach(ting => {
-                        dskpDatabase[subj][ting] = Object.assign({ skills: allSkills[ting] }, allMeta[ting] || {});
-                        savedTing.push(ting + " (" + allSkills[ting].length + " kemahiran/standard" + (allMeta[ting] ? ", skala TP1-" + allMeta[ting].scale.max : "") + ")");
-                    });
-                    saveAll();
-                    alert(`✅ DSKP untuk ${subj} berjaya dimuat naik!\n\nTingkatan dikesan: ${savedTing.join(', ')}`);
-                    fileInput.value = "";
-                    refreshSettingsSelects();
-                    if(document.querySelector(".page.active-page")?.id === "pbdPage") renderPBD();
-                } catch(err){ alert("❌ Ralat: " + err.message); }
+            let laporan = [], bilBerjaya = 0, belum = files.length;
+            const siap = () => {
+                if(--belum > 0) return;
+                if(bilBerjaya > 0){ saveAll(); fileInput.value = ""; let lbl=fileInput.parentElement&&fileInput.parentElement.querySelector('p'); if(lbl) lbl.textContent='Klik untuk pilih fail JSON (boleh banyak fail)'; refreshSettingsSelects(); if(document.querySelector(".page.active-page")?.id === "pbdPage") renderPBD(); }
+                alert((bilBerjaya>0 ? "✅ Selesai\n\n" : "❌ Tiada fail berjaya dimuat naik\n\n") + laporan.join("\n"));
             };
-            reader.onerror = function(){ alert("❌ Ralat membaca fail."); };
-            reader.readAsText(file);
+
+            files.forEach(file => {
+                let reader = new FileReader();
+                reader.onload = function(e){
+                    try {
+                        let json = JSON.parse(e.target.result);
+                        let subj = subjSel || detectSubject(json);
+                        if(!subj) throw new Error("subjek tidak dapat dikesan — pilih subjek secara manual.");
+                        let allSkills = {}, allMeta = {}, amaran = [];
+
+                        // Senarai tahap: levels{} (objek) ATAU levels[] (array) ATAU skills[] terus
+                        let levelEntries = [];
+                        if(json.levels && Array.isArray(json.levels)) json.levels.forEach((l,i) => levelEntries.push([String(i), l]));
+                        else if(json.levels && typeof json.levels === 'object') Object.keys(json.levels).forEach(k => levelEntries.push([k, json.levels[k]]));
+                        else if(json.skills && Array.isArray(json.skills)) levelEntries.push(["tingkatan_5", { skills: json.skills }]);
+                        else if(json.kemahiran || json.topics) levelEntries.push([String(json.tingkatan||json.level||json.form||""), json]);
+                        if(!levelEntries.length) throw new Error("format JSON tidak dikenali (tiada levels/skills/kemahiran/topics).");
+
+                        levelEntries.forEach(([tingKey, levelData]) => {
+                            let n = detectTingkatan(tingKey, levelData);
+                            if(!n){ n = 5; amaran.push("tingkatan tidak dikesan untuk '"+tingKey+"', dianggap Tingkatan 5"); }
+                            let tingFormatted = "Tingkatan " + n;
+                            let skills = normalizeDSKPLevel(levelData);
+                            if(!skills.length){ let out=[]; genericScan(levelData, {}, out, 0); skills = out; if(out.length) amaran.push(tingFormatted+": struktur tidak standard, dibaca secara generik ("+out.length+" bahagian) — semak dalam menu PBD"); }
+                            if(!skills.length){ amaran.push(tingFormatted+": tiada standard pembelajaran ditemui"); return; }
+                            allSkills[tingFormatted] = skills;
+                            let m = extractDSKPMeta(levelData);
+                            if(m){ if(!m.kurikulum && json.metadata && json.metadata.curriculum) m.kurikulum = json.metadata.curriculum; allMeta[tingFormatted] = m; }
+                            else if(json.metadata && json.metadata.curriculum){ allMeta[tingFormatted] = { kurikulum: json.metadata.curriculum }; }
+                        });
+                        if(!Object.keys(allSkills).length) throw new Error(amaran.join("; ") || "tiada kemahiran/standard pembelajaran ditemui.");
+
+                        if(!allSubjects.includes(subj)){ allSubjects.push(subj); amaran.push("subjek baharu '"+subj+"' ditambah ke senarai"); }
+                        if(!dskpDatabase[subj]) dskpDatabase[subj] = {};
+                        let saved = [];
+                        Object.keys(allSkills).forEach(ting => {
+                            let ganti = !!dskpDatabase[subj][ting];
+                            let meta = allMeta[ting] || {};
+                            dskpDatabase[subj][ting] = Object.assign({ skills: allSkills[ting] }, meta);
+                            let bilSP = allSkills[ting].reduce((t,k)=>t+(k.spList?k.spList.length:0),0);
+                            saved.push(ting + (meta.kurikulum?" ["+meta.kurikulum+"]":"") + " — " + allSkills[ting].length + " kemahiran/kumpulan, " + bilSP + " unit" + (meta.scale?", TP1-"+meta.scale.max:"") + (ganti?" (menggantikan yang lama)":""));
+                        });
+                        bilBerjaya++;
+                        laporan.push("📄 " + file.name + " → " + subj + "\n   • " + saved.join("\n   • ") + (amaran.length?"\n   ⚠️ "+amaran.join("\n   ⚠️ "):""));
+                    } catch(err){ laporan.push("❌ " + file.name + ": " + err.message); }
+                    siap();
+                };
+                reader.onerror = function(){ laporan.push("❌ " + file.name + ": ralat membaca fail."); siap(); };
+                reader.readAsText(file);
+            });
         }
 
         function bukaModalToken(){let sel=document.getElementById("tokenStudentSelect");sel.innerHTML="";getActiveStudents().forEach(s=>sel.appendChild(new Option(s.name,s.name)));document.getElementById("modalTokenWindow").style.display="flex";}
