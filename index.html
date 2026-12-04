@@ -1116,10 +1116,7 @@ body.dark-mode .bk-mark{background:rgba(16,185,129,.14);border-color:rgba(16,185
             <select id="selectSubject" onchange="tukarPenapis()"></select>
             <select id="selectClass" onchange="tukarPenapis()"></select>
             <span id="selectorInfo" style="font-size:0.8rem;color:#64748b;"></span>
-            <span style="margin-left:auto;display:inline-flex;gap:6px;">
-                <button type="button" id="btnUndo" class="btn btn-ghost" onclick="histUndoAction()" disabled title="Undo (Ctrl+Z)" style="padding:8px 14px;">↩️ Undo</button>
-                <button type="button" id="btnRedo" class="btn btn-ghost" onclick="histRedoAction()" disabled title="Redo (Ctrl+Y)" style="padding:8px 14px;">↪️ Redo</button>
-            </span>
+            <span style="margin-left:auto;"></span>
             <button class="btn btn-primary" onclick="eksportKeCSV()">📥 Eksport CSV</button>
         </div>
 
@@ -1132,6 +1129,10 @@ body.dark-mode .bk-mark{background:rgba(16,185,129,.14);border-color:rgba(16,185
         <div id="settingsPage" class="page"><div id="settingsContent"></div></div>
         <div id="adminPage" class="page"><div id="adminContent"></div></div>
 
+        <div id="histFloat" style="position:fixed;right:16px;bottom:16px;z-index:2000;display:none;gap:6px;background:rgba(255,255,255,.97);border:1.5px solid #e2e8f0;border-radius:999px;padding:6px 8px;box-shadow:0 6px 20px rgba(15,23,42,.2);">
+            <button type="button" id="btnUndo" class="btn btn-ghost" onclick="histUndoAction()" disabled title="Undo (Ctrl+Z)" style="padding:8px 14px;border-radius:999px;">↩️ Undo</button>
+            <button type="button" id="btnRedo" class="btn btn-ghost" onclick="histRedoAction()" disabled title="Redo (Ctrl+Y)" style="padding:8px 14px;border-radius:999px;">↪️ Redo</button>
+        </div>
         <div id="modalEditMarkah" class="modal"><div class="modal-content" id="modalEditMarkahContent"></div></div>
         <div id="modalKonfigurasiItem" class="modal"><div class="modal-content" id="modalKonfigurasiItemContent" style="width:650px;"></div></div>
         <div id="imgLightbox" class="img-lb" onclick="if(event.target===this)tutupLB()">
@@ -1234,24 +1235,108 @@ body.dark-mode .bk-mark{background:rgba(16,185,129,.14);border-color:rgba(16,185
             updateHistUI();
         }
         function histUndoAction(){
-            if(typeof _isP==='function' && _isP()) return;
+            if(histIsPelajar()) return;
+            let _m=mhOpenModal(); if(_m){ mhUndo(_m); return; }
             if(!histUndoStack.length){ histToast("Tiada tindakan untuk di-undo"); return; }
             histRedoStack.push(histLast);
             histApply(histUndoStack.pop());
             histToast("↩️ Undo berjaya");
         }
         function histRedoAction(){
-            if(typeof _isP==='function' && _isP()) return;
+            if(histIsPelajar()) return;
+            let _m=mhOpenModal(); if(_m){ mhRedo(_m); return; }
             if(!histRedoStack.length){ histToast("Tiada tindakan untuk di-redo"); return; }
             histUndoStack.push(histLast);
             histApply(histRedoStack.pop());
             histToast("↪️ Redo berjaya");
         }
+        function histIsPelajar(){ try{ return typeof _isP==='function' && !!_isP(); }catch(e){ return false; } }   // selamat dipanggil sebelum 'currentUser' diisytihar
         function updateHistUI(){
-            let u=document.getElementById("btnUndo"), r=document.getElementById("btnRedo");
+            let u=document.getElementById("btnUndo"), r=document.getElementById("btnRedo"), f=document.getElementById("histFloat");
+            if(f){
+                let lo=document.getElementById("loginOverlay");
+                let sembunyi=(histIsPelajar()) || (lo && getComputedStyle(lo).display!=="none");
+                f.style.display = sembunyi ? "none" : "flex";
+            }
+            let m=mhOpenModal();
+            if(m){
+                let h=m.id?mhData[m.id]:null;
+                if(u){ u.disabled=!(h&&h.idx>0); u.title="Undo isian borang ini"; }
+                if(r){ r.disabled=!(h&&h.idx<h.stack.length-1); r.title="Redo isian borang ini"; }
+                return;
+            }
             if(u){ u.disabled = !histUndoStack.length; u.title = "Undo (Ctrl+Z) · "+histUndoStack.length+" langkah"; }
             if(r){ r.disabled = !histRedoStack.length; r.title = "Redo (Ctrl+Y) · "+histRedoStack.length+" langkah"; }
         }
+        // ===== Undo/Redo isian dalam borang (modal) cth. Analisis Item =====
+        let mhData = {}, mhApplying = false;
+        function mhOpenModal(){
+            let ms=[...document.querySelectorAll('.modal')].filter(m=>getComputedStyle(m).display!=='none');
+            return ms.length ? ms[ms.length-1] : null;
+        }
+        function mhKey(el,i){ return el.id || ('@'+i); }
+        function mhSnap(m){
+            let o={};
+            m.querySelectorAll('input,textarea,select').forEach((el,i)=>{
+                if(el.type==='file'||el.type==='button'||el.type==='submit') return;
+                o[mhKey(el,i)] = (el.type==='checkbox'||el.type==='radio') ? el.checked : el.value;
+            });
+            return o;
+        }
+        function mhEnsure(m){
+            if(!m.id) return null;
+            let snap=mhSnap(m), sig=Object.keys(snap).join('|'), h=mhData[m.id];
+            if(!h || h.sig!==sig){ h=mhData[m.id]={stack:[snap],idx:0,field:'',t:0,sig:sig}; }
+            return h;
+        }
+        function mhApply(m,snap){
+            mhApplying=true;
+            try{
+                m.querySelectorAll('input,textarea,select').forEach((el,i)=>{
+                    let k=mhKey(el,i); if(!(k in snap)) return; let v=snap[k];
+                    if(el.type==='checkbox'||el.type==='radio'){ if(el.checked!==v){ el.checked=v; el.dispatchEvent(new Event('change',{bubbles:true})); } }
+                    else if(el.value!==v){ el.value=v; el.dispatchEvent(new Event('input',{bubbles:true})); }
+                });
+            } finally { mhApplying=false; }
+        }
+        function mhUndo(m){
+            let h=m.id?mhData[m.id]:null;
+            if(!h||h.idx<=0){ histToast("Tiada isian dalam borang ini untuk di-undo"); return; }
+            h.idx--; mhApply(m,h.stack[h.idx]); histToast("↩️ Undo isian borang"); updateHistUI();
+        }
+        function mhRedo(m){
+            let h=m.id?mhData[m.id]:null;
+            if(!h||h.idx>=h.stack.length-1){ histToast("Tiada isian dalam borang ini untuk di-redo"); return; }
+            h.idx++; mhApply(m,h.stack[h.idx]); histToast("↪️ Redo isian borang"); updateHistUI();
+        }
+        function mhRekod(e){
+            if(mhApplying) return;
+            let m=e.target.closest && e.target.closest('.modal'); if(!m||!m.id) return;
+            let h=mhEnsure(m); if(!h) return;
+            if(e.type==='focusin'){ updateHistUI(); return; }
+            let snap=mhSnap(m);
+            if(JSON.stringify(snap)===JSON.stringify(h.stack[h.idx])) return;
+            let f=e.target.id||'', now=Date.now();
+            if(f && f===h.field && now-h.t<900 && h.idx>0 && h.idx===h.stack.length-1){ h.stack[h.idx]=snap; }   // menaip pada kotak sama = satu langkah
+            else { h.stack.length=h.idx+1; h.stack.push(snap); h.idx++; if(h.stack.length>60){ h.stack.shift(); h.idx--; } }
+            h.field=f; h.t=now; updateHistUI();
+        }
+        ['focusin','input','change'].forEach(ev=>document.addEventListener(ev,mhRekod,true));
+        (function(){
+            function mula(){
+                new MutationObserver(function(muts){
+                    let ubah=false;
+                    muts.forEach(function(mu){
+                        let t=mu.target;
+                        if(t.classList && t.classList.contains('modal')){ ubah=true; if(getComputedStyle(t).display==='none') delete mhData[t.id]; }
+                        if(t.id==='loginOverlay') ubah=true;
+                    });
+                    if(ubah) updateHistUI();
+                }).observe(document.body,{subtree:true,attributes:true,attributeFilter:['style','class']});
+                updateHistUI();
+            }
+            if(document.body) mula(); else document.addEventListener('DOMContentLoaded',mula);
+        })();
         function histToast(msg){
             let t=document.getElementById("histToast");
             if(!t){ t=document.createElement("div"); t.id="histToast"; t.style.cssText="position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1e293b;color:#fff;padding:10px 18px;border-radius:12px;font-size:.85rem;font-weight:600;z-index:99999;box-shadow:0 6px 20px rgba(0,0,0,.25);transition:opacity .25s;pointer-events:none;"; document.body.appendChild(t); }
@@ -7104,43 +7189,6 @@ ${transitBody}
                 </div>
 
                 <div class="settings-section" data-settings-section="pelajar">
-                    <div class="settings-full-card" style="background: linear-gradient(135deg, #dcfce7 0%, #f0fdf4 100%); border: 1px solid #bbf7d0; margin-bottom: 20px;">
-                        <div class="settings-card-header"><i class="fas fa-file-import" style="color:#16a34a;"></i> 📥 Import Nama Pelajar dari Tahun Lepas</div>
-                        <p style="font-size:0.78rem;color:#166534;margin-bottom:12px;"><i class="fas fa-lightbulb"></i> <strong>Untuk kelas baharu tahun <span id="impTargetYear"></span>.</strong> Hanya <strong>nama (dan No. IC)</strong> dibawa masuk. Markah, rekod buku dan token bermula kosong. Data tahun sumber <strong>tidak diubah</strong>. Untuk tukar tahun destinasi, pilih tahun di bahagian atas.</p>
-                        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:10px;">
-                            <div style="flex:1;min-width:130px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">📅 Tahun SUMBER</div><select id="impYear" class="settings-input" onchange="impRefreshSubjek()"></select></div>
-                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">📖 Subjek SUMBER</div><select id="impSubj" class="settings-input" onchange="impRefreshKelas()"></select></div>
-                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">🏫 Kelas SUMBER</div><select id="impCls" class="settings-input" onchange="impRenderSenarai()"></select></div>
-                        </div>
-                        <div id="impSenarai" style="max-height:220px;overflow:auto;background:#fff;border:1px solid #bbf7d0;border-radius:10px;padding:10px;margin-bottom:12px;font-size:0.8rem;color:#64748b;">Pilih tahun, subjek dan kelas sumber.</div>
-                        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
-                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">📚 Subjek DESTINASI</div><select id="impTSubj" class="settings-input"></select></div>
-                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">🏫 Kelas DESTINASI (sedia ada)</div><select id="impTCls" class="settings-input"></select></div>
-                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">➕ ATAU nama kelas baharu</div><input id="impTClsBaru" class="settings-input" placeholder="cth: 4 IBNU SINA" oninput="document.getElementById('impTCls').value=''"></div>
-                            <div><button class="btn btn-primary" onclick="impLakukan()" style="background:#16a34a;"><i class="fas fa-file-import"></i> Import Sekarang</button></div>
-                        </div>
-                    </div>
-
-                    <div class="settings-full-card" style="background: linear-gradient(135deg, #dbeafe 0%, #eff6ff 100%); border: 1px solid #bfdbfe; margin-bottom: 20px;">
-                        <div class="settings-card-header"><i class="fas fa-copy" style="color:#2563eb;"></i> 📋 Salin Senarai Pelajar (Kelas Sama, Subjek Berbeza)</div>
-                        <p style="font-size:0.78rem;color:#1e40af;margin-bottom:12px;"><i class="fas fa-lightbulb"></i> <strong>Guna jika anda mengajar 2 subjek dalam kelas yang sama.</strong><br>Contoh: Sudah daftar pelajar untuk <strong>Bahasa Melayu</strong> → terus salin ke <strong>Sejarah</strong> tanpa perlu tulis semula!</p>
-                        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
-                            <div style="flex:1;min-width:160px;">
-                                <div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">🏫 Kelas</div>
-                                <select id="copyClassSelect" class="settings-input"><option value="">-- Pilih Kelas --</option>${allClasses.map(c=>`<option value="${c}">${c}</option>`).join('')}</select>
-                            </div>
-                            <div style="flex:1;min-width:160px;">
-                                <div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">📖 Subjek SUMBER</div>
-                                <select id="copySourceSubject" class="settings-input"><option value="">-- Pilih Subjek --</option>${allSubjects.map(s=>`<option value="${s}">${s}</option>`).join('')}</select>
-                            </div>
-                            <div style="flex:1;min-width:160px;">
-                                <div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">📚 Subjek DESTINASI</div>
-                                <select id="copyTargetSubject" class="settings-input"><option value="">-- Pilih Subjek --</option>${allSubjects.map(s=>`<option value="${s}">${s}</option>`).join('')}</select>
-                            </div>
-                            <div><button class="btn btn-primary" onclick="salinSenaraiPelajar()" style="background:#2563eb;"><i class="fas fa-arrow-right"></i> Salin Sekarang</button></div>
-                        </div>
-                    </div>
-
                     <div class="settings-full-card">
                         <div class="settings-card-header"><i class="fas fa-user-plus"></i> Pendaftaran Pelajar Baru</div>
                         <p style="font-size:0.78rem;color:#64748b;margin-bottom:12px;">Data pelajar didaftar mengikut <strong>Tahun + Subjek + Kelas</strong>. Tahun berbeza akan mempunyai set data pelajar berasingan.</p>
@@ -7192,6 +7240,57 @@ ${transitBody}
                             <div id="bulkPreviewResult" style="margin-top:12px; font-size:0.7rem; color:#64748b;"></div>
                         </div>
                     </div>
+
+                    <details class="settings-collapse" style="margin-top:16px;">
+                        <summary style="cursor:pointer;list-style:none;font-weight:700;font-size:0.85rem;padding:14px 18px;border-radius:14px;background:#f0fdf4;border:1.5px solid #e2e8f0;color:#1e293b;display:flex;justify-content:space-between;align-items:center;">
+                            <span>📥 Import Nama Pelajar dari Tahun Lepas</span><span style="font-size:0.7rem;font-weight:600;color:#64748b;">klik untuk buka / tutup ▾</span>
+                        </summary>
+                        <div style="margin-top:10px;">
+                    <div class="settings-full-card" style="background: linear-gradient(135deg, #dcfce7 0%, #f0fdf4 100%); border: 1px solid #bbf7d0; margin-bottom: 0;">
+                        <div class="settings-card-header"><i class="fas fa-file-import" style="color:#16a34a;"></i> 📥 Import Nama Pelajar dari Tahun Lepas</div>
+                        <p style="font-size:0.78rem;color:#166534;margin-bottom:12px;"><i class="fas fa-lightbulb"></i> <strong>Untuk kelas baharu tahun <span id="impTargetYear"></span>.</strong> Hanya <strong>nama (dan No. IC)</strong> dibawa masuk. Markah, rekod buku dan token bermula kosong. Data tahun sumber <strong>tidak diubah</strong>. Untuk tukar tahun destinasi, pilih tahun di bahagian atas.</p>
+                        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:10px;">
+                            <div style="flex:1;min-width:130px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">📅 Tahun SUMBER</div><select id="impYear" class="settings-input" onchange="impRefreshSubjek()"></select></div>
+                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">📖 Subjek SUMBER</div><select id="impSubj" class="settings-input" onchange="impRefreshKelas()"></select></div>
+                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">🏫 Kelas SUMBER</div><select id="impCls" class="settings-input" onchange="impRenderSenarai()"></select></div>
+                        </div>
+                        <div id="impSenarai" style="max-height:220px;overflow:auto;background:#fff;border:1px solid #bbf7d0;border-radius:10px;padding:10px;margin-bottom:12px;font-size:0.8rem;color:#64748b;">Pilih tahun, subjek dan kelas sumber.</div>
+                        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
+                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">📚 Subjek DESTINASI</div><select id="impTSubj" class="settings-input"></select></div>
+                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">🏫 Kelas DESTINASI (sedia ada)</div><select id="impTCls" class="settings-input"></select></div>
+                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">➕ ATAU nama kelas baharu</div><input id="impTClsBaru" class="settings-input" placeholder="cth: 4 IBNU SINA" oninput="document.getElementById('impTCls').value=''"></div>
+                            <div><button class="btn btn-primary" onclick="impLakukan()" style="background:#16a34a;"><i class="fas fa-file-import"></i> Import Sekarang</button></div>
+                        </div>
+                    </div>
+                        </div>
+                    </details>
+
+                    <details class="settings-collapse" style="margin-top:16px;">
+                        <summary style="cursor:pointer;list-style:none;font-weight:700;font-size:0.85rem;padding:14px 18px;border-radius:14px;background:#eff6ff;border:1.5px solid #e2e8f0;color:#1e293b;display:flex;justify-content:space-between;align-items:center;">
+                            <span>📋 Salin Senarai Pelajar (Kelas Sama, Subjek Berbeza)</span><span style="font-size:0.7rem;font-weight:600;color:#64748b;">klik untuk buka / tutup ▾</span>
+                        </summary>
+                        <div style="margin-top:10px;">
+                    <div class="settings-full-card" style="background: linear-gradient(135deg, #dbeafe 0%, #eff6ff 100%); border: 1px solid #bfdbfe; margin-bottom: 0;">
+                        <div class="settings-card-header"><i class="fas fa-copy" style="color:#2563eb;"></i> 📋 Salin Senarai Pelajar (Kelas Sama, Subjek Berbeza)</div>
+                        <p style="font-size:0.78rem;color:#1e40af;margin-bottom:12px;"><i class="fas fa-lightbulb"></i> <strong>Guna jika anda mengajar 2 subjek dalam kelas yang sama.</strong><br>Contoh: Sudah daftar pelajar untuk <strong>Bahasa Melayu</strong> → terus salin ke <strong>Sejarah</strong> tanpa perlu tulis semula!</p>
+                        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
+                            <div style="flex:1;min-width:160px;">
+                                <div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">🏫 Kelas</div>
+                                <select id="copyClassSelect" class="settings-input"><option value="">-- Pilih Kelas --</option>${allClasses.map(c=>`<option value="${c}">${c}</option>`).join('')}</select>
+                            </div>
+                            <div style="flex:1;min-width:160px;">
+                                <div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">📖 Subjek SUMBER</div>
+                                <select id="copySourceSubject" class="settings-input"><option value="">-- Pilih Subjek --</option>${allSubjects.map(s=>`<option value="${s}">${s}</option>`).join('')}</select>
+                            </div>
+                            <div style="flex:1;min-width:160px;">
+                                <div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">📚 Subjek DESTINASI</div>
+                                <select id="copyTargetSubject" class="settings-input"><option value="">-- Pilih Subjek --</option>${allSubjects.map(s=>`<option value="${s}">${s}</option>`).join('')}</select>
+                            </div>
+                            <div><button class="btn btn-primary" onclick="salinSenaraiPelajar()" style="background:#2563eb;"><i class="fas fa-arrow-right"></i> Salin Sekarang</button></div>
+                        </div>
+                    </div>
+                        </div>
+                    </details>
                 </div>
 
                 <div class="settings-section" data-settings-section="dskp">
