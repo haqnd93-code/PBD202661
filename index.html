@@ -1019,6 +1019,7 @@ body.dark-mode .bk-mark{background:rgba(16,185,129,.14);border-color:rgba(16,185
 .bkg-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;padding-top:6px}
 @media(max-width:760px){.bkg-grid{grid-template-columns:1fr}.bkg-cta{flex:1}}
 .bk-mark .bkx-pill.new{background:#10b981}
+        .btn:disabled { opacity: .4; cursor: not-allowed; }
     </style>
 </head>
 <body>
@@ -1115,7 +1116,11 @@ body.dark-mode .bk-mark{background:rgba(16,185,129,.14);border-color:rgba(16,185
             <select id="selectSubject" onchange="tukarPenapis()"></select>
             <select id="selectClass" onchange="tukarPenapis()"></select>
             <span id="selectorInfo" style="font-size:0.8rem;color:#64748b;"></span>
-            <button class="btn btn-primary" onclick="eksportKeCSV()" style="margin-left:auto;">📥 Eksport CSV</button>
+            <span style="margin-left:auto;display:inline-flex;gap:6px;">
+                <button type="button" id="btnUndo" class="btn btn-ghost" onclick="histUndoAction()" disabled title="Undo (Ctrl+Z)" style="padding:8px 14px;">↩️ Undo</button>
+                <button type="button" id="btnRedo" class="btn btn-ghost" onclick="histRedoAction()" disabled title="Redo (Ctrl+Y)" style="padding:8px 14px;">↪️ Redo</button>
+            </span>
+            <button class="btn btn-primary" onclick="eksportKeCSV()">📥 Eksport CSV</button>
         </div>
 
         <div id="dashboardPage" class="page active-page"><div id="dashboardContent"></div></div>
@@ -1163,6 +1168,131 @@ body.dark-mode .bk-mark{background:rgba(16,185,129,.14);border-color:rgba(16,185
         let pbdData = {};
         let dskpDatabase = {};
         let itemConfigGlobal = {};
+        // ===== DATA DIASINGKAN MENGIKUT TAHUN: PBD, senarai peperiksaan & peperiksaan selesai =====
+        // yearStores = { "2026": {pbdData, completedExams, examNamesCustom}, "2027": {...} }
+        // pbdData / completedExams / examNamesCustom (pembolehubah sedia ada) sentiasa menunjuk ke stor TAHUN AKTIF.
+        let yearStores = {};
+        let _ysYear = null;
+        function ysActiveYear(){
+            let v = document.getElementById("selectYear")?.value;
+            if(v && allYears.includes(v)) return v;
+            if(allYears.includes(currentYear)) return currentYear;
+            return allYears[allYears.length-1] || String(new Date().getFullYear());
+        }
+        function ysCommit(){
+            if(_ysYear && allYears.includes(_ysYear)) yearStores[_ysYear] = { pbdData: pbdData, completedExams: completedExams, examNamesCustom: examNamesCustom };
+        }
+        function ysSwitch(){
+            let y = ysActiveYear();
+            if(_ysYear === y) return;
+            ysCommit();
+            _ysYear = y;
+            let st = yearStores[y];
+            if(!st) st = yearStores[y] = { pbdData:{}, completedExams:{}, examNamesCustom:{} };
+            pbdData = st.pbdData || (st.pbdData = {});
+            completedExams = st.completedExams || (st.completedExams = {});
+            examNamesCustom = st.examNamesCustom || (st.examNamesCustom = {});
+        }
+        // ===== UNDO / REDO (sejarah keadaan data dalam sesi ini) =====
+        const HIST_MAX = 40;
+        let histUndoStack = [], histRedoStack = [], histLast = null, histTs = 0, histBusy = false;
+        function histSerialize(){
+            let p = buildStatePayload();
+            delete p.currentYear; delete p.adminSystemLock;
+            return JSON.stringify(p);
+        }
+        function histSync(){ histLast = histSerialize(); histUndoStack = []; histRedoStack = []; updateHistUI(); }
+        function histRecord(){
+            if(histBusy || !cloudHydrated) return;
+            let cur = histSerialize();
+            if(histLast === null){ histLast = cur; return; }
+            if(cur === histLast) return;
+            let now = Date.now();
+            if(now - histTs > 1500){          // perubahan berturutan (menaip markah) dikira satu langkah
+                histUndoStack.push(histLast);
+                if(histUndoStack.length > HIST_MAX) histUndoStack.shift();
+                histRedoStack = [];
+            }
+            histTs = now; histLast = cur; updateHistUI();
+        }
+        function histApply(snap){
+            histBusy = true;
+            try{
+                let pl = JSON.parse(snap);
+                pl.currentYear = currentYear; pl.adminSystemLock = adminSystemLock;
+                applyStatePayload(pl);
+                ["modalEditMarkah","modalKonfigurasiItem"].forEach(id=>{ let m=document.getElementById(id); if(m) m.style.display="none"; });
+                refreshSelectors(); refreshSettingsSelects(); renderCurrentPage();
+                histLast = histSerialize();
+                queueCloudSave(false);
+            } finally { histBusy = false; }
+            updateHistUI();
+        }
+        function histUndoAction(){
+            if(typeof _isP==='function' && _isP()) return;
+            if(!histUndoStack.length){ histToast("Tiada tindakan untuk di-undo"); return; }
+            histRedoStack.push(histLast);
+            histApply(histUndoStack.pop());
+            histToast("↩️ Undo berjaya");
+        }
+        function histRedoAction(){
+            if(typeof _isP==='function' && _isP()) return;
+            if(!histRedoStack.length){ histToast("Tiada tindakan untuk di-redo"); return; }
+            histUndoStack.push(histLast);
+            histApply(histRedoStack.pop());
+            histToast("↪️ Redo berjaya");
+        }
+        function updateHistUI(){
+            let u=document.getElementById("btnUndo"), r=document.getElementById("btnRedo");
+            if(u){ u.disabled = !histUndoStack.length; u.title = "Undo (Ctrl+Z) · "+histUndoStack.length+" langkah"; }
+            if(r){ r.disabled = !histRedoStack.length; r.title = "Redo (Ctrl+Y) · "+histRedoStack.length+" langkah"; }
+        }
+        function histToast(msg){
+            let t=document.getElementById("histToast");
+            if(!t){ t=document.createElement("div"); t.id="histToast"; t.style.cssText="position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1e293b;color:#fff;padding:10px 18px;border-radius:12px;font-size:.85rem;font-weight:600;z-index:99999;box-shadow:0 6px 20px rgba(0,0,0,.25);transition:opacity .25s;pointer-events:none;"; document.body.appendChild(t); }
+            t.textContent=msg; t.style.opacity="1"; clearTimeout(t._h); t._h=setTimeout(()=>{t.style.opacity="0";},1800);
+        }
+        document.addEventListener("keydown", function(e){
+            if(!(e.ctrlKey||e.metaKey)) return;
+            let tg=e.target, tag=(tg&&tg.tagName||"").toLowerCase();
+            if(tag==="input"||tag==="textarea"||tag==="select"||(tg&&tg.isContentEditable)) return;
+            let k=(e.key||"").toLowerCase();
+            if(k==="z" && !e.shiftKey){ e.preventDefault(); histUndoAction(); }
+            else if(k==="y" || (k==="z" && e.shiftKey)){ e.preventDefault(); histRedoAction(); }
+        });
+        function ysRingkasTahun(y){
+            let k=0, n=0;
+            Object.keys(allData).forEach(key=>{ let pr=parseDataKey(key); if(pr && pr.year===y){ k++; n += (allData[key].students||[]).length; } });
+            return { kelasSubjek:k, pelajar:n };
+        }
+        // Padam data bagi SATU tahun sahaja (subjek/kelas pilihan). Tahun lain tidak disentuh.
+        function ysPadamData(y, opt){
+            opt = opt || {};
+            Object.keys(allData).forEach(key=>{
+                let pr=parseDataKey(key); if(!pr || pr.year!==y) return;
+                if(opt.subject && pr.subject!==opt.subject) return;
+                if(opt.className && pr.className!==opt.className) return;
+                delete allData[key];
+            });
+            Object.keys(bookMonths).forEach(key=>{
+                let pr=parseDataKey(key); if(!pr || !pr.isYearKey || pr.year!==y) return;
+                if(opt.subject && pr.subject!==opt.subject) return;
+                if(opt.className && pr.className!==opt.className) return;
+                delete bookMonths[key];
+            });
+            Object.keys(itemConfigGlobal).forEach(key=>{
+                let pt=key.split("||"); if(pt.length!==4 || pt[2]!==y) return;
+                if(opt.subject && pt[0]!==opt.subject) return;
+                if(opt.className && pt[1]!==opt.className) return;
+                delete itemConfigGlobal[key];
+            });
+        }
+        function ysAdaDataTahunLain(y, opt){
+            return Object.keys(allData).some(key=>{
+                let pr=parseDataKey(key); if(!pr || pr.year===y) return false;
+                return (opt.subject && pr.subject===opt.subject) || (opt.className && pr.className===opt.className);
+            });
+        }
         let currentEditIndex = null, currentEditBukuIndex = null;
         // Fungsi untuk mendapatkan senarai peperiksaan berdasarkan tingkatan
 function getExamNamesByTingkatan(tingkatan) {
@@ -1327,6 +1457,7 @@ function getCurrentExamNamesWithCustom() {
 
 // Dapatkan senarai peperiksaan untuk tingkatan tertentu (guna custom jika ada)
 function getExamListForTingkatan(ting) {
+    ysSwitch();
     if (examNamesCustom[ting] && examNamesCustom[ting].length > 0) {
         return [...examNamesCustom[ting]];
     }
@@ -1444,6 +1575,7 @@ function simpanExamNames() {
 // Override fungsi getCurrentExamNames untuk gunakan custom names (termasuk tambah/padam)
 let originalGetExamNames = getCurrentExamNames;
 getCurrentExamNames = function() {
+    ysSwitch();
     let ting = getCurrentTingkatan();
     let customNames = examNamesCustom[ting];
     // Guna custom jika wujud dan tidak kosong (boleh lain bilangan dari default)
@@ -1551,6 +1683,7 @@ function lihatPemetaanExam() {
 }
 
         function buildStatePayload() {
+            ysCommit();
             return {
                 allData: allData || {},
                 allSubjects: allSubjects || [],
@@ -1559,11 +1692,9 @@ function lihatPemetaanExam() {
                 currentYear: currentYear || String(new Date().getFullYear()),
                 masterWeeks: masterWeeks || [],
                 bookMonths: bookMonths || {},
-                pbdData: pbdData || {},
+                yearStores: yearStores || {},
                 dskpDatabase: dskpDatabase || {},
                 itemConfigGlobal: itemConfigGlobal || {},
-                completedExams: completedExams || {},
-                examNamesCustom: examNamesCustom || {},
                 adminSystemLock: adminSystemLock || { mode: "manual", enabled: false, untilDate: "", startAt: "", endAt: "" }
             };
         }
@@ -1577,11 +1708,17 @@ function lihatPemetaanExam() {
             currentYear = payload.currentYear || String(new Date().getFullYear());
             masterWeeks = payload.masterWeeks || ["Minggu 1", "Minggu 2", "Minggu 3", "Minggu 4"];
             bookMonths = payload.bookMonths || {};
-            pbdData = payload.pbdData || {};
             dskpDatabase = payload.dskpDatabase || {};
             itemConfigGlobal = payload.itemConfigGlobal || {};
-            completedExams = payload.completedExams || {};
-            examNamesCustom = payload.examNamesCustom || {};
+            if (payload.yearStores && typeof payload.yearStores === "object") {
+                yearStores = payload.yearStores;
+            } else {
+                // Data lama (belum diasingkan mengikut tahun) -> diberikan kepada tahun PALING AWAL sahaja
+                let y0 = (allYears.slice().sort()[0]) || currentYear;
+                yearStores = {};
+                yearStores[y0] = { pbdData: payload.pbdData || {}, completedExams: payload.completedExams || {}, examNamesCustom: payload.examNamesCustom || {} };
+            }
+            _ysYear = null; ysSwitch();
             adminSystemLock = payload.adminSystemLock || { mode: "manual", enabled: false, untilDate: "", startAt: "", endAt: "" };
             normalizeAdminLockState();
         }
@@ -1696,6 +1833,7 @@ function lihatPemetaanExam() {
                 migrateAllDataKeysByYear();
                 lastSavedPayloadHash = incomingHash;
                 isApplyingRemoteState = false;
+                if(!histBusy) histSync();
                 refreshSelectors();
                 refreshSettingsSelects();
                 renderCurrentPage();
@@ -1710,10 +1848,14 @@ function lihatPemetaanExam() {
         async function persistCloudState(payload) {
             if (!cloudSyncReady || !cloudDocRef) return;
             try {
-                await cloudDocRef.set({
-                    payload: payload,
-                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-                }, { merge: true });
+                // update() MENGGANTI keseluruhan 'payload' (set+merge menggabung peta dalam, menyebabkan kunci yang dipadam kekal di awan)
+                try {
+                    await cloudDocRef.update({ payload: payload, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+                } catch (e1) {
+                    if (e1 && (e1.code === "not-found")) {
+                        await cloudDocRef.set({ payload: payload, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+                    } else { throw e1; }
+                }
             } catch (err) {
                 console.error("Gagal simpan data Firebase:", err);
             }
@@ -1810,6 +1952,7 @@ function lihatPemetaanExam() {
         }
 
         function saveAll() {
+            histRecord();
             queueCloudSave(false);
         }
         function initDefaults() {
@@ -2274,11 +2417,13 @@ function lihatPemetaanExam() {
             allSubjects.forEach(s=>sSel.appendChild(new Option(s,s))); allClasses.forEach(c=>cSel.appendChild(new Option(c,c)));
             sSel.value = allSubjects.includes(prevSubj) ? prevSubj : (allSubjects[0]||'');
             cSel.value = allClasses.includes(prevCls)   ? prevCls  : (allClasses[0] ||'');
+            ysSwitch();
             updateSelectorInfo();
         }
         function tukarTahun(){
             let sel=document.getElementById("selectYear");
             if(sel&&sel.value){ currentYear=sel.value; saveAll(); }
+            ysSwitch();
             updateSelectorInfo(); renderCurrentPage();
         }
         function tambahTahun(){
@@ -2296,15 +2441,19 @@ function lihatPemetaanExam() {
         }
         function padamTahun(y){
             if(allYears.length<=1){alert("❌ Sekurang-kurangnya satu tahun mesti wujud.");return;}
-            if(!confirm("Hapus tahun "+y+"? Data pelajar TIDAK akan terpadam.")){return;}
+            let r=ysRingkasTahun(y);
+            if(!confirm("⚠️ PADAM TAHUN "+y+"?\n\nSemua data tahun "+y+" akan DIPADAM:\n• "+r.pelajar+" rekod pelajar dalam "+r.kelasSubjek+" kombinasi subjek/kelas\n• Tugasan semakan buku, konfigurasi item, data PBD & senarai peperiksaan tahun "+y+"\n\n✅ Data TAHUN LAIN tidak terjejas.\n↩️ Boleh dibatalkan melalui butang Undo.\n\nTeruskan?")) return;
+            let t=prompt("Untuk mengesahkan, taip tahun "+y+" di bawah:");
+            if(t===null) return;
+            if(String(t).trim()!==String(y)){alert("❌ Pengesahan tidak sepadan. Tiada apa-apa dipadam.");return;}
+            ysPadamData(y);
+            delete yearStores[y];
+            if(_ysYear===y) _ysYear=null;
             allYears=allYears.filter(x=>x!==y);
             if(currentYear===y) currentYear=allYears[allYears.length-1]||'';
-            saveAll(); refreshSelectors(); refreshSettingsSelects();
-        }
-        // Senarai tahun: tahun pengajaran aktif di hadapan, kemudian tahun lain (terbaharu dahulu)
-        function yearsAktifDahulu(){
-            let rest=(allYears||[]).filter(y=>y!==currentYear).sort().reverse();
-            return (allYears||[]).includes(currentYear)?[currentYear].concat(rest):rest;
+            refreshSelectors();
+            saveAll(); refreshSettingsSelects(); renderCurrentPage();
+            histToast("🗑️ Tahun "+y+" dipadam (boleh Undo)");
         }
         function setTahunAktif(y){
             currentYear=y; saveAll(); refreshSelectors(); renderCurrentPage();
@@ -2314,13 +2463,13 @@ function lihatPemetaanExam() {
             let y=document.getElementById("selectYear")?.value||currentYear;
                         document.getElementById("selectorInfo").innerText=s&&c?`${s} · ${c} · Tahun ${y}`:'';
         }
-        function getActiveKey() {
+        function getActiveKey() { ysSwitch();
             let subj = document.getElementById("selectSubject").value;
             let cls = document.getElementById("selectClass").value;
             return buildDataKey(subj, cls);
         }
         function getActiveStudents() { let k=getActiveKey(); if(!allData[k])allData[k]={students:[]}; return allData[k].students; }
-        function _getConfigContext() {
+        function _getConfigContext() { ysSwitch();
             let s   = document.getElementById("selectSubject").value;
             let cls = document.getElementById("selectClass").value;
             let y   = document.getElementById("selectYear")?.value || currentYear || String(new Date().getFullYear());
@@ -2429,7 +2578,7 @@ function lihatPemetaanExam() {
             return student.itemData[stableKey];
         }
         function tukarPenapis(){updateSelectorInfo();renderCurrentPage();}
-        function renderCurrentPage(){
+        function renderCurrentPage(){ ysSwitch();
             let p=document.querySelector(".page.active-page"); if(!p)return;
             let id=p.id;
             if(id==="dashboardPage")renderDashboard(); else if(id==="prestasiPage")renderPrestasi();
@@ -4452,7 +4601,7 @@ function bukaModalTokenUntuk(name){
     }
     document.getElementById("modalTokenWindow").style.display = "flex";
 }
-        function deleteTokenRecord(idx){let all=[];getActiveStudents().forEach(s=>{s.token?.forEach(t=>all.push({student:s,token:t}));});if(all[idx]){all[idx].student.token=all[idx].student.token.filter(t=>t!==all[idx].token);saveAll();renderToken();}}
+        function deleteTokenRecord(idx){let all=[];getActiveStudents().forEach(s=>{s.token?.forEach(t=>all.push({student:s,token:t}));});if(all[idx]){if(!confirm("⚠️ Padam rekod token bagi \""+all[idx].student.name+"\"?\n\n↩️ Boleh dibatalkan melalui butang Undo."))return;all[idx].student.token=all[idx].student.token.filter(t=>t!==all[idx].token);saveAll();renderToken();}}
 
                         // ==================== PEMBETULAN UNTUK FUNGSI RENDER PROFIL ====================
 
@@ -5085,7 +5234,7 @@ function renderProfilRadarChart(pbdSkills){
             // Visual feedback
             if(inputEl){inputEl.style.borderColor='#10b981';setTimeout(()=>{inputEl.style.borderColor='#e2e8f0';},1200);}
         }
-        function removePBDStudent(nameEncoded){let name=decodeURIComponent(nameEncoded);if(!confirm("Padam?"))return;let subj=document.getElementById("selectSubject").value,kelas=document.getElementById("selectClass").value,skill=document.getElementById("pbdSkillSelect").value,sp=document.getElementById("pbdSpSelect").value;if(pbdData[subj]?.[kelas]?.[skill]?.[sp]?.[name]){delete pbdData[subj][kelas][skill][sp][name];saveAll();populatePBDSPS(sp);renderPBDTable();}}
+        function removePBDStudent(nameEncoded){let name=decodeURIComponent(nameEncoded);if(!confirm("⚠️ Padam rekod PBD bagi \""+name+"\" (kemahiran/SP yang dipilih, Tahun "+ysActiveYear()+")?\n\n↩️ Boleh dibatalkan melalui butang Undo."))return;let subj=document.getElementById("selectSubject").value,kelas=document.getElementById("selectClass").value,skill=document.getElementById("pbdSkillSelect").value,sp=document.getElementById("pbdSpSelect").value;if(pbdData[subj]?.[kelas]?.[skill]?.[sp]?.[name]){delete pbdData[subj][kelas][skill][sp][name];saveAll();populatePBDSPS(sp);renderPBDTable();}}
                function showStudentPBDDetail(name){
             let subj=document.getElementById("selectSubject").value;
             let kelas=document.getElementById("selectClass").value;
@@ -7127,25 +7276,43 @@ ${transitBody}
             document.getElementById("newClassInput").value="";
             alert("✅ Kelas '"+n+"' berjaya ditambah dan disimpan!");
         }
-        function padamSubjek(s){
-            if(confirm(`Hapus ${s}?`)){
-                allSubjects=allSubjects.filter(x=>x!==s);
-                Object.keys(allData).forEach(k=>{
-                    let parsed = parseDataKey(k);
-                    if(parsed && parsed.subject === s) delete allData[k];
-                });
-                saveAll();refreshSelectors();refreshSettingsSelects();
-            }
+        // Pengesahan dua peringkat untuk padam subjek / kelas (Tetapan > Akademik)
+        function sahkanPadamKekal(jenis, nama, bilPelajar, y, tahunLain){
+            let huruf = jenis==="subjek" ? "SUBJEK" : "KELAS";
+            let msg = "🚨 AMARAN: PADAM "+huruf+" '"+nama+"'\n\n"
+                + "Jika anda meneruskan, SEGALA DATA berkaitan "+jenis+" ini bagi Tahun "+y+" akan HILANG SECARA KEKAL:\n"
+                + "• "+bilPelajar+" rekod pelajar beserta semua markah peperiksaan\n"
+                + "• Analisis item & konfigurasi kertas\n"
+                + "• Rekod semakan buku, token dan data PBD\n\n"
+                + "Tindakan ini TIDAK boleh dipulihkan."
+                + "\n\n✅ Data tahun lain tidak terjejas."
+                + (tahunLain ? "\n(Nama "+jenis+" kekal dalam senarai kerana masih digunakan oleh tahun lain.)" : "")
+                + "\n\nAdakah anda pasti mahu meneruskan?";
+            if(!confirm(msg)) return false;
+            let t = prompt("Untuk mengesahkan pemadaman kekal, taip nama "+jenis+" ini dengan tepat:\n\n"+nama);
+            if(t===null) return false;
+            if(String(t).trim()!==String(nama)){ alert("❌ Pengesahan tidak sepadan. Tiada apa-apa dipadam."); return false; }
+            return true;
+        }
+        function padamSubjek(sb){
+            let y=ysActiveYear();
+            let n=0; Object.keys(allData).forEach(k=>{let pr=parseDataKey(k); if(pr&&pr.year===y&&pr.subject===sb) n+=(allData[k].students||[]).length;});
+            let tahunLain=ysAdaDataTahunLain(y,{subject:sb});
+            if(!sahkanPadamKekal("subjek", sb, n, y, tahunLain)) return;
+            ysPadamData(y,{subject:sb});
+            if(pbdData && pbdData[sb]) delete pbdData[sb];
+            if(!tahunLain) allSubjects=allSubjects.filter(x=>x!==sb);
+            saveAll();refreshSelectors();refreshSettingsSelects();renderCurrentPage();
         }
         function padamKelas(c){
-            if(confirm(`Hapus ${c}?`)){
-                allClasses=allClasses.filter(x=>x!==c);
-                Object.keys(allData).forEach(k=>{
-                    let parsed = parseDataKey(k);
-                    if(parsed && parsed.className === c) delete allData[k];
-                });
-                saveAll();refreshSelectors();refreshSettingsSelects();
-            }
+            let y=ysActiveYear();
+            let n=0; Object.keys(allData).forEach(k=>{let pr=parseDataKey(k); if(pr&&pr.year===y&&pr.className===c) n+=(allData[k].students||[]).length;});
+            let tahunLain=ysAdaDataTahunLain(y,{className:c});
+            if(!sahkanPadamKekal("kelas", c, n, y, tahunLain)) return;
+            ysPadamData(y,{className:c});
+            if(pbdData) Object.keys(pbdData).forEach(sb=>{ if(pbdData[sb] && pbdData[sb][c]) delete pbdData[sb][c]; });
+            if(!tahunLain) allClasses=allClasses.filter(x=>x!==c);
+            saveAll();refreshSelectors();refreshSettingsSelects();renderCurrentPage();
         }
         function padamDSKP(subj, ting){
             if(!dskpDatabase[subj] || !dskpDatabase[subj][ting]) return;
@@ -7568,7 +7735,12 @@ function salinSenaraiPelajar() {
 
         function bukaModalToken(){let sel=document.getElementById("tokenStudentSelect");sel.innerHTML="";getActiveStudents().forEach(s=>sel.appendChild(new Option(s.name,s.name)));document.getElementById("modalTokenWindow").style.display="flex";}
         function tambahToken(){let name=document.getElementById("tokenStudentSelect").value,s=getActiveStudents().find(x=>x.name===name);if(s){if(!s.token)s.token=[];s.token.push({type:document.getElementById("tokenTypeSelect").value,desc:document.getElementById("tokenDescInput").value});saveAll();tutupModal("modalTokenWindow");renderToken();}}
-        function deletePelajar(idx){if(confirm("Padam?")){getActiveStudents().splice(idx,1);saveAll();renderCurrentPage();}}
+        function deletePelajar(idx){
+            let arr=getActiveStudents(), x=arr[idx]; if(!x) return;
+            let subj=document.getElementById("selectSubject").value, kls=document.getElementById("selectClass").value, y=ysActiveYear();
+            if(!confirm("⚠️ Padam pelajar \""+x.name+"\"?\n\nSemua markah, rekod buku & token pelajar ini bagi "+subj+" · "+kls+" · Tahun "+y+" akan dipadam.\nTahun lain tidak terjejas.\n↩️ Boleh dibatalkan melalui butang Undo.")) return;
+            arr.splice(idx,1);saveAll();renderCurrentPage();histToast("🗑️ Pelajar dipadam (boleh Undo)");
+        }
         function eksportKeCSV(){let s=getActiveStudents(),rows=[["Nama","UP1","PPSA","TOV","SPM","Purata"]];s.forEach(x=>rows.push([x.name,...x.marks,((x.marks[0]+x.marks[1]+x.marks[2]+x.marks[3])/4).toFixed(1)]));let csv=rows.map(r=>r.join(",")).join("\n"),a=document.createElement("a");a.href="data:text/csv;charset=utf-8,"+encodeURI(csv);a.download="prestasi.csv";a.click();}
         function bukaModalPBDStudent(){document.getElementById("modalPBDStudent").style.display="flex";}
         function tambahPBDStudent(){let name=document.getElementById("pbdModalName").value.trim();if(!name)return;let st=getActiveStudents();if(!st.find(s=>s.name===name)){let buku={};masterWeeks.forEach(w=>buku[w]="kosong");let examCount=getCurrentExamNames().length;let marks=Array(examCount).fill(0);st.push({name,ic:document.getElementById("pbdModalIC").value.trim(),marks,ulasan:"-",buku,token:[],itemData:{}});saveAll();}tutupModal("modalPBDStudent");renderPBDTable();}
@@ -7754,6 +7926,7 @@ let pelajarWithAvg = st.map(s => {
             renderCurrentPage();
             maybeNotifyGuruAdminExpiry();
             saveAll();
+            histSync();
         }
         document.querySelectorAll(".nav-item").forEach(item=>{
             item.addEventListener("click",()=>{
@@ -8312,7 +8485,7 @@ ${reportHTML}
                 currentYear: currentYear,
                 masterWeeks: masterWeeks,
                 bookMonths: bookMonths,
-                pbdData: pbdData,
+                yearStores: (ysCommit(), yearStores),
                 dskpDatabase: dskpDatabase,
                 itemConfigGlobal: itemConfigGlobal,
                 adminSystemLock: adminSystemLock
@@ -8342,17 +8515,22 @@ ${reportHTML}
                         throw new Error('Format fail backup tidak sah!');
                     }
                     
-                    allData = backup.allData;
-                    allSubjects = backup.allSubjects;
-                    allClasses = backup.allClasses;
-                    allYears = backup.allYears || [String(new Date().getFullYear())];
-                    currentYear = backup.currentYear || String(new Date().getFullYear());
-                    masterWeeks = backup.masterWeeks || masterWeeks;
-                    bookMonths = backup.bookMonths || bookMonths;
-                    pbdData = backup.pbdData || {};
-                    dskpDatabase = backup.dskpDatabase || {};
-                    itemConfigGlobal = backup.itemConfigGlobal || {};
-                    adminSystemLock = backup.adminSystemLock || { mode: "manual", enabled: false, untilDate: "", startAt: "", endAt: "" };
+                    if(!confirm("⚠️ RESTORE akan MENGGANTI semua data semasa dengan data dalam fail backup"+(backup.date?" ("+backup.date+")":"")+".\n\n↩️ Anda boleh guna butang Undo selepas ini jika tersilap.\n\nTeruskan?")) return;
+                    ysCommit();
+                    applyStatePayload({
+                        allData: backup.allData,
+                        allSubjects: backup.allSubjects,
+                        allClasses: backup.allClasses,
+                        allYears: backup.allYears || [String(new Date().getFullYear())],
+                        currentYear: backup.currentYear || String(new Date().getFullYear()),
+                        masterWeeks: backup.masterWeeks || masterWeeks,
+                        bookMonths: backup.bookMonths || bookMonths,
+                        yearStores: backup.yearStores,
+                        pbdData: backup.pbdData, completedExams: backup.completedExams, examNamesCustom: backup.examNamesCustom,
+                        dskpDatabase: backup.dskpDatabase || {},
+                        itemConfigGlobal: backup.itemConfigGlobal || {},
+                        adminSystemLock: backup.adminSystemLock || { mode: "manual", enabled: false, untilDate: "", startAt: "", endAt: "" }
+                    });
                     
                     saveAll();
                     refreshSelectors();
