@@ -1180,7 +1180,7 @@ body.dark-mode .bk-mark{background:rgba(16,185,129,.14);border-color:rgba(16,185
             return allYears[allYears.length-1] || String(new Date().getFullYear());
         }
         function ysCommit(){
-            if(_ysYear && allYears.includes(_ysYear)) yearStores[_ysYear] = { pbdData: pbdData, completedExams: completedExams, examNamesCustom: examNamesCustom };
+            if(_ysYear && allYears.includes(_ysYear)) yearStores[_ysYear] = { pbdData: pbdData, completedExams: completedExams, examNamesCustom: examNamesCustom, subjects: allSubjects, classes: allClasses };
         }
         function ysSwitch(){
             let y = ysActiveYear();
@@ -1188,7 +1188,11 @@ body.dark-mode .bk-mark{background:rgba(16,185,129,.14);border-color:rgba(16,185
             ysCommit();
             _ysYear = y;
             let st = yearStores[y];
-            if(!st) st = yearStores[y] = { pbdData:{}, completedExams:{}, examNamesCustom:{} };
+            // Tahun baharu: KELAS & PELAJAR bermula kosong (guru daftar semula). Senarai nama subjek sahaja disalin.
+            if(!st) st = yearStores[y] = { pbdData:{}, completedExams:{}, examNamesCustom:{}, subjects: (allSubjects||[]).slice(), classes: [] };
+            if(!Array.isArray(st.subjects)) st.subjects = (allSubjects||[]).slice();
+            if(!Array.isArray(st.classes)) st.classes = (allClasses||[]).slice();
+            allSubjects = st.subjects; allClasses = st.classes;
             pbdData = st.pbdData || (st.pbdData = {});
             completedExams = st.completedExams || (st.completedExams = {});
             examNamesCustom = st.examNamesCustom || (st.examNamesCustom = {});
@@ -1719,6 +1723,14 @@ function lihatPemetaanExam() {
                 yearStores = {};
                 yearStores[y0] = { pbdData: payload.pbdData || {}, completedExams: payload.completedExams || {}, examNamesCustom: payload.examNamesCustom || {} };
             }
+            // Senarai subjek/kelas setiap tahun berasingan (data lama: disalin ke setiap tahun sedia ada)
+            (allYears || []).forEach(yy => {
+                let st = yearStores[yy] || (yearStores[yy] = { pbdData:{}, completedExams:{}, examNamesCustom:{} });
+                if(!Array.isArray(st.subjects)) st.subjects = (payload.allSubjects || allSubjects || []).slice();
+                if(!Array.isArray(st.classes)) st.classes = (payload.allClasses || allClasses || []).slice();
+            });
+            // Buang kunci data kosong tanpa kelas/subjek (artifak lama)
+            Object.keys(allData || {}).forEach(k => { let pr = parseDataKey(k); if (pr && pr.isYearKey && (!pr.subject || !pr.className) && !((allData[k] || {}).students || []).length) delete allData[k]; });
             _ysYear = null; ysSwitch();
             adminSystemLock = payload.adminSystemLock || { mode: "manual", enabled: false, untilDate: "", startAt: "", endAt: "" };
             normalizeAdminLockState();
@@ -1821,6 +1833,12 @@ function lihatPemetaanExam() {
             }
         }
 
+        // JSON dengan kunci disusun: supaya data yang sama tetapi susunan kunci berbeza (Firestore) dikenali sebagai sama
+        let lastSavedStable = "";
+        function stableJSON(obj) {
+            const sort = v => Array.isArray(v) ? v.map(sort) : (v && typeof v === "object") ? Object.keys(v).sort().reduce((o,k)=>{ o[k]=sort(v[k]); return o; }, {}) : v;
+            try { return JSON.stringify(sort(JSON.parse(JSON.stringify(obj)))); } catch(e) { return ""; }
+        }
         function startCloudRealtimeSync() {
             if (!cloudSyncReady || !cloudDocRef || cloudSyncUnsubscribe) return;
             cloudSyncUnsubscribe = cloudDocRef.onSnapshot(snapshot => {
@@ -1829,12 +1847,14 @@ function lihatPemetaanExam() {
                 if (!data.payload) return;
                 let incomingHash = JSON.stringify(data.payload);
                 if (incomingHash === lastSavedPayloadHash) return;
+                // Salinan balik daripada simpanan kita sendiri: abaikan (jangan paparkan semula / jangan ganggu Undo)
+                if (stableJSON(data.payload) === lastSavedStable) { lastSavedPayloadHash = incomingHash; return; }
                 isApplyingRemoteState = true;
                 applyStatePayload(data.payload);
                 migrateAllDataKeysByYear();
                 lastSavedPayloadHash = incomingHash;
                 isApplyingRemoteState = false;
-                if(!histBusy) histSync();
+                if(!histBusy) histLast = histSerialize();   // perubahan dari peranti lain: kekalkan sejarah Undo
                 refreshSelectors();
                 refreshSettingsSelects();
                 renderCurrentPage();
@@ -1848,6 +1868,7 @@ function lihatPemetaanExam() {
 
         async function persistCloudState(payload) {
             if (!cloudSyncReady || !cloudDocRef) return;
+            lastSavedStable = stableJSON(payload);
             try {
                 // update() MENGGANTI keseluruhan 'payload' (set+merge menggabung peta dalam, menyebabkan kunci yang dipadam kekal di awan)
                 try {
@@ -2403,6 +2424,7 @@ function lihatPemetaanExam() {
             return "Tingkatan 5";
         }
         function refreshSelectors() {
+            ysSwitch();   // pastikan senarai subjek/kelas ialah milik tahun yang dipilih
             let ySel=document.getElementById("selectYear");
             let sSel=document.getElementById("selectSubject"), cSel=document.getElementById("selectClass");
             let prevYear = ySel ? ySel.value || currentYear : currentYear;
@@ -2425,7 +2447,8 @@ function lihatPemetaanExam() {
             let sel=document.getElementById("selectYear");
             if(sel&&sel.value){ currentYear=sel.value; saveAll(); }
             ysSwitch();
-            updateSelectorInfo(); renderCurrentPage();
+            refreshSelectors();   // bina semula pilihan Subjek & Kelas mengikut tahun yang dipilih
+            renderCurrentPage();
         }
         function tambahTahun(){
             let n=document.getElementById("newYearInput").value.trim();
@@ -2438,7 +2461,7 @@ function lihatPemetaanExam() {
             refreshSelectors();
             refreshSettingsSelects();
             document.getElementById("newYearInput").value="";
-            alert("✅ Tahun '"+n+"' berjaya ditambah!\n\nNota: Tahun baru bermula dengan data pelajar kosong sehingga anda daftar pelajar baharu.");
+            alert("✅ Tahun '"+n+"' berjaya ditambah!\n\nTahun baharu bermula KOSONG:\n• Tiada kelas — sila tambah kelas di Tetapan › Akademik\n• Tiada pelajar — sila daftar pelajar baharu\n• Senarai nama subjek disalin daripada tahun sebelumnya (boleh diubah)\n\nData tahun lain tidak terjejas.");
         }
         function padamTahun(y){
             if(allYears.length<=1){alert("❌ Sekurang-kurangnya satu tahun mesti wujud.");return;}
@@ -2475,7 +2498,7 @@ function lihatPemetaanExam() {
             let cls = document.getElementById("selectClass").value;
             return buildDataKey(subj, cls);
         }
-        function getActiveStudents() { let k=getActiveKey(); if(!allData[k])allData[k]={students:[]}; return allData[k].students; }
+        function getActiveStudents() { let k=getActiveKey(); let pr=parseDataKey(k); if(pr && pr.isYearKey && (!pr.subject || !pr.className)) return []; /* tiada kelas/subjek dipilih: jangan cipta kunci kosong */ if(!allData[k])allData[k]={students:[]}; return allData[k].students; }
         function _getConfigContext() { ysSwitch();
             let s   = document.getElementById("selectSubject").value;
             let cls = document.getElementById("selectClass").value;
@@ -2591,7 +2614,7 @@ function lihatPemetaanExam() {
             if(id==="dashboardPage")renderDashboard(); else if(id==="prestasiPage")renderPrestasi();
             else if(id==="bukuPage")renderBuku(); else if(id==="tokenPage")renderToken();
             else if(id==="profilPage")renderProfil(); else if(id==="pbdPage")renderPBD();
-            else if(id==="settingsPage")renderSettings(); else if(id==="adminPage")renderAdmin();
+            else if(id==="settingsPage"){renderSettings(); impInit();} else if(id==="adminPage")renderAdmin();
             renderIntervensi();
         }
 
@@ -7081,6 +7104,23 @@ ${transitBody}
                 </div>
 
                 <div class="settings-section" data-settings-section="pelajar">
+                    <div class="settings-full-card" style="background: linear-gradient(135deg, #dcfce7 0%, #f0fdf4 100%); border: 1px solid #bbf7d0; margin-bottom: 20px;">
+                        <div class="settings-card-header"><i class="fas fa-file-import" style="color:#16a34a;"></i> 📥 Import Nama Pelajar dari Tahun Lepas</div>
+                        <p style="font-size:0.78rem;color:#166534;margin-bottom:12px;"><i class="fas fa-lightbulb"></i> <strong>Untuk kelas baharu tahun <span id="impTargetYear"></span>.</strong> Hanya <strong>nama (dan No. IC)</strong> dibawa masuk. Markah, rekod buku dan token bermula kosong. Data tahun sumber <strong>tidak diubah</strong>. Untuk tukar tahun destinasi, pilih tahun di bahagian atas.</p>
+                        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:10px;">
+                            <div style="flex:1;min-width:130px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">📅 Tahun SUMBER</div><select id="impYear" class="settings-input" onchange="impRefreshSubjek()"></select></div>
+                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">📖 Subjek SUMBER</div><select id="impSubj" class="settings-input" onchange="impRefreshKelas()"></select></div>
+                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">🏫 Kelas SUMBER</div><select id="impCls" class="settings-input" onchange="impRenderSenarai()"></select></div>
+                        </div>
+                        <div id="impSenarai" style="max-height:220px;overflow:auto;background:#fff;border:1px solid #bbf7d0;border-radius:10px;padding:10px;margin-bottom:12px;font-size:0.8rem;color:#64748b;">Pilih tahun, subjek dan kelas sumber.</div>
+                        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
+                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">📚 Subjek DESTINASI</div><select id="impTSubj" class="settings-input"></select></div>
+                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">🏫 Kelas DESTINASI (sedia ada)</div><select id="impTCls" class="settings-input"></select></div>
+                            <div style="flex:1;min-width:160px;"><div style="font-size:0.7rem;font-weight:600;margin-bottom:4px;">➕ ATAU nama kelas baharu</div><input id="impTClsBaru" class="settings-input" placeholder="cth: 4 IBNU SINA" oninput="document.getElementById('impTCls').value=''"></div>
+                            <div><button class="btn btn-primary" onclick="impLakukan()" style="background:#16a34a;"><i class="fas fa-file-import"></i> Import Sekarang</button></div>
+                        </div>
+                    </div>
+
                     <div class="settings-full-card" style="background: linear-gradient(135deg, #dbeafe 0%, #eff6ff 100%); border: 1px solid #bfdbfe; margin-bottom: 20px;">
                         <div class="settings-card-header"><i class="fas fa-copy" style="color:#2563eb;"></i> 📋 Salin Senarai Pelajar (Kelas Sama, Subjek Berbeza)</div>
                         <p style="font-size:0.78rem;color:#1e40af;margin-bottom:12px;"><i class="fas fa-lightbulb"></i> <strong>Guna jika anda mengajar 2 subjek dalam kelas yang sama.</strong><br>Contoh: Sudah daftar pelajar untuk <strong>Bahasa Melayu</strong> → terus salin ke <strong>Sejarah</strong> tanpa perlu tulis semula!</p>
@@ -7116,7 +7156,7 @@ ${transitBody}
                                 <input type="text" id="settingsIC" placeholder="No Kad Pengenalan (optional)">
                                 <select id="settingsSubj"><option value="">-- Pilih Subjek --</option>${allSubjects.map(s=>`<option value="${s}">${s}</option>`).join('')}</select>
                                 <select id="settingsCls" onchange="refreshMarkInputsForClass()">${'<option value="">-- Pilih Kelas --</option>' + allClasses.map(c=>`<option value="${c}">${c}</option>`).join('')}</select>
-                                <select id="settingsYear" style="border:1.5px solid #5eead4;background:#f0fdfa;color:#134e4a;font-weight:700;border-radius:10px;padding:10px 12px;font-size:0.875rem;">${yearsAktifDahulu().map(y=>`<option value="${y}" ${y===currentYear?'selected':''}>${y}</option>`).join('')}</select>
+                                <select id="settingsYear" style="border:1.5px solid #5eead4;background:#f0fdfa;color:#134e4a;font-weight:700;border-radius:10px;padding:10px 12px;font-size:0.875rem;">${[ysActiveYear()].map(y=>`<option value="${y}" ${y===currentYear?'selected':''}>${y}</option>`).join('')}</select>
                                 <input type="text" id="settingsUlasan" placeholder="Ulasan / Catatan" style="grid-column:1/-1;">
                             </div>
                             <div id="settingsMarksContainer" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
@@ -7139,7 +7179,7 @@ ${transitBody}
                             </div>
                             <div style="margin-bottom:12px;">
                                 <label style="font-size:0.75rem; font-weight:600;">📅 Tahun Pengajaran (untuk semua pelajar)</label>
-                                <select id="bulkYearSelect" class="settings-input" style="width:100%; margin-top:4px; border-color:#5eead4; background:#f0fdfa; color:#134e4a; font-weight:700;">${yearsAktifDahulu().map(y=>`<option value="${y}" ${y===currentYear?'selected':''}>${y}</option>`).join('')}</select>
+                                <select id="bulkYearSelect" class="settings-input" style="width:100%; margin-top:4px; border-color:#5eead4; background:#f0fdfa; color:#134e4a; font-weight:700;">${[ysActiveYear()].map(y=>`<option value="${y}" ${y===currentYear?'selected':''}>${y}</option>`).join('')}</select>
                             </div>
                             <div style="margin-bottom:12px;">
                                 <label style="font-size:0.75rem; font-weight:600;">📋 Senarai Nama (satu baris satu nama)</label>
@@ -7237,7 +7277,7 @@ ${transitBody}
                 if(el){
                     let prev = el.value;
                     el.innerHTML='';
-                    yearsAktifDahulu().forEach(y=>{
+                    [ysActiveYear()].forEach(y=>{
                         let o=new Option(y,y);
                         if((prev && y===prev) || (!prev && y===currentYear)) o.selected=true;
                         el.appendChild(o);
@@ -7245,6 +7285,8 @@ ${transitBody}
                 }
             });
             
+            impInit();
+
             // Update DSKP status
             let statusEl = document.getElementById("dskpStatusArea");
             if(statusEl){
@@ -7305,22 +7347,22 @@ ${transitBody}
             let y=ysActiveYear();
             let n=0; Object.keys(allData).forEach(k=>{let pr=parseDataKey(k); if(pr&&pr.year===y&&pr.subject===sb) n+=(allData[k].students||[]).length;});
             let tahunLain=ysAdaDataTahunLain(y,{subject:sb});
-            if(!sahkanPadamKekal("subjek", sb, n, y, tahunLain)) return;
+            if(!sahkanPadamKekal("subjek", sb, n, y, false)) return;
             histBreak();
             ysPadamData(y,{subject:sb});
             if(pbdData && pbdData[sb]) delete pbdData[sb];
-            if(!tahunLain) allSubjects=allSubjects.filter(x=>x!==sb);
+            allSubjects=allSubjects.filter(x=>x!==sb);
             saveAll();refreshSelectors();refreshSettingsSelects();renderCurrentPage();
         }
         function padamKelas(c){
             let y=ysActiveYear();
             let n=0; Object.keys(allData).forEach(k=>{let pr=parseDataKey(k); if(pr&&pr.year===y&&pr.className===c) n+=(allData[k].students||[]).length;});
             let tahunLain=ysAdaDataTahunLain(y,{className:c});
-            if(!sahkanPadamKekal("kelas", c, n, y, tahunLain)) return;
+            if(!sahkanPadamKekal("kelas", c, n, y, false)) return;
             histBreak();
             ysPadamData(y,{className:c});
             if(pbdData) Object.keys(pbdData).forEach(sb=>{ if(pbdData[sb] && pbdData[sb][c]) delete pbdData[sb][c]; });
-            if(!tahunLain) allClasses=allClasses.filter(x=>x!==c);
+            allClasses=allClasses.filter(x=>x!==c);
             saveAll();refreshSelectors();refreshSettingsSelects();renderCurrentPage();
         }
         function padamDSKP(subj, ting){
@@ -7455,6 +7497,89 @@ function setupBulkPreview() {
 }
 
 // ========== SALIN SENARAI PELAJAR DARI SUBJEK LAIN ==========
+
+// ==================== IMPORT PELAJAR DARI TAHUN LEPAS ====================
+function impEsc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function impOpts(arr, ph, prev){ return '<option value="">'+ph+'</option>'+arr.map(x=>'<option value="'+impEsc(x)+'"'+(x===prev?' selected':'')+'>'+impEsc(x)+'</option>').join(''); }
+function impInit(){
+    let ys=document.getElementById('impYear'); if(!ys) return;
+    let target=ysActiveYear();
+    let tl=document.getElementById('impTargetYear'); if(tl) tl.textContent=target;
+    let prev=ys.value;
+    let srcYears=(allYears||[]).filter(y=>y!==target).sort().reverse();
+    ys.innerHTML = srcYears.length ? srcYears.map(y=>'<option value="'+y+'">'+y+'</option>').join('') : '<option value="">-- Tiada tahun lain --</option>';
+    if(srcYears.includes(prev)) ys.value=prev; else if(srcYears.length) ys.value=(srcYears.find(y=>y<target)||srcYears[0]);
+    let ts=document.getElementById('impTSubj'), tc=document.getElementById('impTCls');
+    if(ts) ts.innerHTML=impOpts(allSubjects,'-- Pilih Subjek --',ts.value);
+    if(tc) tc.innerHTML=impOpts(allClasses,'-- Pilih Kelas --',tc.value);
+    impRefreshSubjek();
+}
+function impSumberKeys(y){
+    let out=[]; Object.keys(allData).forEach(k=>{ let pr=parseDataKey(k); if(pr && pr.isYearKey && pr.year===y && (allData[k].students||[]).length) out.push(pr); });
+    return out;
+}
+function impRefreshSubjek(){
+    let y=document.getElementById('impYear')?.value, ss=document.getElementById('impSubj'); if(!ss) return;
+    let prev=ss.value; let subs=[...new Set(impSumberKeys(y).map(p=>p.subject))];
+    ss.innerHTML=impOpts(subs,'-- Pilih Subjek --',prev); if(subs.includes(prev)) ss.value=prev; else if(subs.length===1) ss.value=subs[0];
+    impRefreshKelas();
+}
+function impRefreshKelas(){
+    let y=document.getElementById('impYear')?.value, sb=document.getElementById('impSubj')?.value, sc=document.getElementById('impCls'); if(!sc) return;
+    let prev=sc.value; let cls=[...new Set(impSumberKeys(y).filter(p=>p.subject===sb).map(p=>p.className))];
+    sc.innerHTML=impOpts(cls,'-- Pilih Kelas --',prev); if(cls.includes(prev)) sc.value=prev; else if(cls.length===1) sc.value=cls[0];
+    impRenderSenarai();
+}
+function impSumberPelajar(){
+    let y=document.getElementById('impYear')?.value, sb=document.getElementById('impSubj')?.value, cl=document.getElementById('impCls')?.value;
+    if(!y||!sb||!cl) return null;
+    return (allData[buildDataKey(sb,cl,y)]||{}).students || [];
+}
+function impRenderSenarai(){
+    let box=document.getElementById('impSenarai'); if(!box) return;
+    let st=impSumberPelajar();
+    if(st===null){ box.innerHTML='Pilih tahun, subjek dan kelas sumber.'; return; }
+    if(!st.length){ box.innerHTML='Tiada pelajar.'; return; }
+    box.innerHTML='<label style="display:flex;align-items:center;gap:8px;font-weight:700;color:#166534;margin-bottom:6px;"><input type="checkbox" id="impSemua" checked onchange="document.querySelectorAll(\'.impChk\').forEach(c=>c.checked=this.checked)"> Pilih semua ('+st.length+' pelajar)</label>'
+        + st.map((x,i)=>'<label style="display:flex;align-items:center;gap:8px;padding:3px 0;color:#1e293b;"><input type="checkbox" class="impChk" data-i="'+i+'" checked> '+(i+1)+'. '+impEsc(x.name)+(x.ic?' <span style="color:#94a3b8;">('+impEsc(x.ic)+')</span>':'')+'</label>').join('');
+}
+function impLakukan(){
+    let y=document.getElementById('impYear')?.value, sb=document.getElementById('impSubj')?.value, cl=document.getElementById('impCls')?.value;
+    let target=ysActiveYear();
+    let tSub=document.getElementById('impTSubj')?.value;
+    let tClsBaru=(document.getElementById('impTClsBaru')?.value||'').trim();
+    let tCls=tClsBaru || document.getElementById('impTCls')?.value;
+    if(!y||!sb||!cl){ alert("❌ Sila pilih Tahun, Subjek dan Kelas SUMBER."); return; }
+    if(y===target){ alert("❌ Tahun sumber mesti berbeza daripada tahun destinasi ("+target+")."); return; }
+    if(!tSub||!tCls){ alert("❌ Sila pilih Subjek DESTINASI dan Kelas DESTINASI (atau taip nama kelas baharu)."); return; }
+    let src=impSumberPelajar()||[];
+    let pilih=[...document.querySelectorAll('.impChk:checked')].map(c=>parseInt(c.dataset.i,10)).filter(i=>src[i]);
+    if(!pilih.length){ alert("❌ Tiada pelajar dipilih."); return; }
+    let kelasBaru=!allClasses.includes(tCls);
+    if(!confirm("📥 IMPORT NAMA PELAJAR\n\nDari: Tahun "+y+" · "+sb+" · "+cl+"\nKe:    Tahun "+target+" · "+tSub+" · "+tCls+(kelasBaru?" (kelas baharu akan dicipta)":"")+"\n\n"+pilih.length+" pelajar akan dimasukkan (nama & No. IC sahaja; markah bermula kosong).\nData tahun "+y+" tidak diubah.\n\nTeruskan?")) return;
+    histBreak();
+    if(!allSubjects.includes(tSub)) allSubjects.push(tSub);
+    if(kelasBaru) allClasses.push(tCls);
+    let key=buildDataKey(tSub,tCls,target);
+    if(!allData[key]) allData[key]={students:[]};
+    let ting="Tingkatan 5"; let m=tCls.match(/^(\d+)/); if(m){ let n=parseInt(m[1]); if(n>=1&&n<=5) ting="Tingkatan "+n; }
+    let exams=getExamListForTingkatan(ting);
+    let tambah=0, langkau=0;
+    pilih.forEach(i=>{
+        let x=src[i];
+        if(allData[key].students.find(s=>s.name===x.name)){ langkau++; return; }
+        let buku={}; masterWeeks.forEach(w=>buku[w]="kosong");
+        allData[key].students.push({name:x.name, ic:x.ic||"", marks:exams.map(()=>0), ulasan:"-", buku:buku, token:[], itemData:{}, tahunDaftar:target});
+        tambah++;
+    });
+    saveAll();
+    refreshSelectors();
+    let ss=document.getElementById("selectSubject"), sc=document.getElementById("selectClass");
+    if(ss) ss.value=tSub; if(sc) sc.value=tCls;
+    renderCurrentPage(); refreshSettingsSelects();
+    let cb=document.getElementById('impTClsBaru'); if(cb) cb.value='';
+    alert("✅ Import selesai!\n\n• "+tambah+" pelajar dimasukkan ke "+tCls+" ("+tSub+", "+target+")"+(langkau?"\n• "+langkau+" dilangkau (nama sudah wujud)":""));
+}
 function salinSenaraiPelajar() {
     let kelas = document.getElementById("copyClassSelect").value;
     let subjekSumber = document.getElementById("copySourceSubject").value;
