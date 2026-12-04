@@ -1020,6 +1020,12 @@ body.dark-mode .bk-mark{background:rgba(16,185,129,.14);border-color:rgba(16,185
 @media(max-width:760px){.bkg-grid{grid-template-columns:1fr}.bkg-cta{flex:1}}
 .bk-mark .bkx-pill.new{background:#10b981}
         .btn:disabled { opacity: .4; cursor: not-allowed; }
+        .topbar { position: sticky; top: 8px; z-index: 50; }
+        .hist-top { display: inline-flex; gap: 6px; margin-right: 8px; vertical-align: middle; }
+        .hist-btn { padding: 7px 12px !important; font-size: 0.78rem !important; border-radius: 10px !important; display: inline-flex; align-items: center; gap: 4px; }
+        .hist-modal-bar { position: sticky; top: 0; z-index: 6; display: flex; justify-content: flex-end; gap: 6px; background: #fff; padding: 2px 0 8px; margin: -10px 0 4px; }
+        body.dark-mode .hist-modal-bar { background: #1e293b; }
+        body.view-mobile .hist-lbl { display: none; }
     </style>
 </head>
 <body>
@@ -1110,7 +1116,7 @@ body.dark-mode .bk-mark{background:rgba(16,185,129,.14);border-color:rgba(16,185
     </div>
 
     <div class="main-content">
-        <div class="topbar"><div>Selamat Datang, <strong style="color:#6366f1;">Mohamad Nasrulhaq</strong> 👋</div><button class="hamburger-btn" id="hamburgerBtn" style="order:-1;" onclick="bukaSidebarMobile()"><i class="fas fa-bars"></i></button><div style="margin-left:auto;"><button class="btn btn-ghost" onclick="toggleDarkMode()"><i class="fas fa-moon"></i></button></div></div>
+        <div class="topbar"><div>Selamat Datang, <strong style="color:#6366f1;">Mohamad Nasrulhaq</strong> 👋</div><button class="hamburger-btn" id="hamburgerBtn" style="order:-1;" onclick="bukaSidebarMobile()"><i class="fas fa-bars"></i></button><div style="margin-left:auto;display:flex;align-items:center;"><span class="hist-top" style="display:none;"><button type="button" id="btnUndo" class="btn btn-ghost hist-btn histU" onclick="histUndoAction()" disabled title="Undo (Ctrl+Z)">↩️ <span class="hist-lbl">Undo</span></button><button type="button" id="btnRedo" class="btn btn-ghost hist-btn histR" onclick="histRedoAction()" disabled title="Redo (Ctrl+Y)">↪️ <span class="hist-lbl">Redo</span></button></span><button class="btn btn-ghost" onclick="toggleDarkMode()"><i class="fas fa-moon"></i></button></div></div>
         <div class="selector-bar">
             <select id="selectYear" onchange="tukarTahun()" style="background:#ede9fe;border-color:#c4b5fd;color:#5b21b6;font-weight:600;"></select>
             <select id="selectSubject" onchange="tukarPenapis()"></select>
@@ -1129,10 +1135,6 @@ body.dark-mode .bk-mark{background:rgba(16,185,129,.14);border-color:rgba(16,185
         <div id="settingsPage" class="page"><div id="settingsContent"></div></div>
         <div id="adminPage" class="page"><div id="adminContent"></div></div>
 
-        <div id="histFloat" style="position:fixed;right:16px;bottom:16px;z-index:2000;display:none;gap:6px;background:rgba(255,255,255,.97);border:1.5px solid #e2e8f0;border-radius:999px;padding:6px 8px;box-shadow:0 6px 20px rgba(15,23,42,.2);">
-            <button type="button" id="btnUndo" class="btn btn-ghost" onclick="histUndoAction()" disabled title="Undo (Ctrl+Z)" style="padding:8px 14px;border-radius:999px;">↩️ Undo</button>
-            <button type="button" id="btnRedo" class="btn btn-ghost" onclick="histRedoAction()" disabled title="Redo (Ctrl+Y)" style="padding:8px 14px;border-radius:999px;">↪️ Redo</button>
-        </div>
         <div id="modalEditMarkah" class="modal"><div class="modal-content" id="modalEditMarkahContent"></div></div>
         <div id="modalKonfigurasiItem" class="modal"><div class="modal-content" id="modalKonfigurasiItemContent" style="width:650px;"></div></div>
         <div id="imgLightbox" class="img-lb" onclick="if(event.target===this)tutupLB()">
@@ -1252,21 +1254,32 @@ body.dark-mode .bk-mark{background:rgba(16,185,129,.14);border-color:rgba(16,185
         }
         function histIsPelajar(){ try{ return typeof _isP==='function' && !!_isP(); }catch(e){ return false; } }   // selamat dipanggil sebelum 'currentUser' diisytihar
         function updateHistUI(){
-            let u=document.getElementById("btnUndo"), r=document.getElementById("btnRedo"), f=document.getElementById("histFloat");
-            if(f){
-                let lo=document.getElementById("loginOverlay");
-                let sembunyi=(histIsPelajar()) || (lo && getComputedStyle(lo).display!=="none");
-                f.style.display = sembunyi ? "none" : "flex";
-            }
-            let m=mhOpenModal();
+            let lo=document.getElementById("loginOverlay");
+            let sembunyi=histIsPelajar() || (lo && getComputedStyle(lo).display!=="none");
+            histPasangModalBar();
+            document.querySelectorAll(".hist-top,.hist-modal-bar").forEach(f=>{ f.style.display = sembunyi ? "none" : "flex"; });
+            let m=mhOpenModal(), dU, dR, tU, tR;
             if(m){
                 let h=m.id?mhData[m.id]:null;
-                if(u){ u.disabled=!(h&&h.idx>0); u.title="Undo isian borang ini"; }
-                if(r){ r.disabled=!(h&&h.idx<h.stack.length-1); r.title="Redo isian borang ini"; }
-                return;
+                dU=!(h&&h.idx>0); dR=!(h&&h.idx<h.stack.length-1); tU="Undo isian borang ini"; tR="Redo isian borang ini";
+            } else {
+                dU=!histUndoStack.length; dR=!histRedoStack.length;
+                tU="Undo (Ctrl+Z) · "+histUndoStack.length+" langkah"; tR="Redo (Ctrl+Y) · "+histRedoStack.length+" langkah";
             }
-            if(u){ u.disabled = !histUndoStack.length; u.title = "Undo (Ctrl+Z) · "+histUndoStack.length+" langkah"; }
-            if(r){ r.disabled = !histRedoStack.length; r.title = "Redo (Ctrl+Y) · "+histRedoStack.length+" langkah"; }
+            document.querySelectorAll(".histU").forEach(b=>{ b.disabled=dU; b.title=tU; });
+            document.querySelectorAll(".histR").forEach(b=>{ b.disabled=dR; b.title=tR; });
+        }
+        // Pasang butang Undo/Redo di bahagian atas setiap borang (modal) yang terbuka
+        function histPasangModalBar(){
+            document.querySelectorAll(".modal").forEach(m=>{
+                if(getComputedStyle(m).display==="none") return;
+                let c=m.querySelector(".modal-content"); if(!c) return;
+                if(c.firstElementChild && c.firstElementChild.classList.contains("hist-modal-bar")) return;
+                let old=c.querySelector(":scope > .hist-modal-bar"); if(old) old.remove();
+                let bar=document.createElement("div"); bar.className="hist-modal-bar";
+                bar.innerHTML='<button type="button" class="btn btn-ghost hist-btn histU" onclick="histUndoAction()" disabled>↩️ <span class="hist-lbl">Undo</span></button><button type="button" class="btn btn-ghost hist-btn histR" onclick="histRedoAction()" disabled>↪️ <span class="hist-lbl">Redo</span></button>';
+                c.insertBefore(bar,c.firstChild);
+            });
         }
         // ===== Undo/Redo isian dalam borang (modal) cth. Analisis Item =====
         let mhData = {}, mhApplying = false;
@@ -1328,11 +1341,13 @@ body.dark-mode .bk-mark{background:rgba(16,185,129,.14);border-color:rgba(16,185
                     let ubah=false;
                     muts.forEach(function(mu){
                         let t=mu.target;
-                        if(t.classList && t.classList.contains('modal')){ ubah=true; if(getComputedStyle(t).display==='none') delete mhData[t.id]; }
+                        if(t.nodeType!==1) return;
+                        if(t.classList && t.classList.contains('modal')){ ubah=true; if(mu.type==='attributes' && getComputedStyle(t).display==='none') delete mhData[t.id]; }
+                        else if(t.closest && t.closest('.modal')){ if(mu.type==='childList' && !(t.classList && t.classList.contains('hist-modal-bar'))) ubah=true; }
                         if(t.id==='loginOverlay') ubah=true;
                     });
                     if(ubah) updateHistUI();
-                }).observe(document.body,{subtree:true,attributes:true,attributeFilter:['style','class']});
+                }).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class']});
                 updateHistUI();
             }
             if(document.body) mula(); else document.addEventListener('DOMContentLoaded',mula);
